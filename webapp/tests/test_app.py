@@ -379,3 +379,17 @@ def test_key_wizard_check_and_save(browser):
     assert r.headers["location"] == "/chat?ready=1"
     assert "Ключ підключено" in browser.c.get("/chat?ready=1").text
     assert "Ключ підключено" in browser.c.get("/settings").text
+
+
+def test_new_recipes_diets_and_nutrition():
+    from app import kitchen
+    assert len(kitchen.RECIPES) >= 48
+    by = {r["key"]: r for r in kitchen.RECIPES}
+    assert "веганська" in kitchen.fits_diets(by["r35"])          # крем-суп з гарбуза
+    assert "веганська" not in kitchen.fits_diets(by["r48"])      # грецький — фета молочна
+    assert "пескетаріанська" not in kitchen.fits_diets(by["r46"])  # куряче філе — м'ясо
+    assert "високобілкова" in kitchen.fits_diets(by["r47"])      # тріска
+    assert kitchen.nutrition(by["r34"])["source"].endswith("15 з 15 інгредієнтів")
+    assert kitchen.grams("Біла квасоля", "1 банка (400 г)") == 400
+    found = kitchen.search("борщ", [], kitchen.RECIPES, [], limit=3)
+    assert found["recipes"] and found["recipes"][0]["name"] == "Борщ український"
