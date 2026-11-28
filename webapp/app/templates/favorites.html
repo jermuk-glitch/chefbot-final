@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Улюблені · ChefBot{% endblock %}
+{% block content %}
+<div class="pagehead"><div><p class="eyebrow">Мій кабінет · {{ cards | length }} страв</p><h1>Улюблені <em>рецепти</em></h1></div>
+  <a class="btn ghost" href="/recipes">Рецептурник →</a></div>
+{% if not cards %}
+<section class="card"><p>Тут з'являться страви, які ви збережете. Натисніть ♡ на будь-якій картці в <a href="/recipes">рецептурнику</a> — або скажіть у чаті «збережи сирники в улюблені».</p></section>
+{% endif %}
+<div class="grid">{% for r in cards %}{% include "_card.html" %}{% endfor %}</div>
+{% endblock %}

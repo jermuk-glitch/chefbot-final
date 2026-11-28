@@ -13,7 +13,8 @@
       {% if r.gluten_free %}<span class="tag">без глютену</span>{% endif %}
       {% for a in r.allergens %}<span class="tag bad">{{ a }}</span>{% endfor %}
     </div>
-    {% if r.conflicts %}<p class="alert">⚠ Не для всієї родини: {% for c in r.conflicts %}{{ c['хто'] }} — {{ c['що'] | join(', ') }}{{ '; ' if not loop.last }}{% endfor %}. Запитайте ChefBot про заміну.</p>{% endif %}
+    {% if r.diets_ok %}<p class="small muted" style="margin:0">Підходить дієтам: {% for d in r.diets_ok %}<span class="tag diet">{{ d }}</span> {% endfor %}</p>{% endif %}
+    {% if r.conflicts %}<p class="alert">⚠ Не підходить: {% for c in r.conflicts %}{{ c['хто'] }} — {{ c['що'] | join(', ') }}{{ '; ' if not loop.last }}{% endfor %}. Запитайте ChefBot про заміну.</p>{% endif %}
     {% if added %}<p class="ok">Продукти додано до <a href="/shopping">списку покупок</a>.</p>{% endif %}
     <form method="get" class="servings">
       <label class="check">Порції <input type="number" name="servings" min="1" max="40" value="{{ data.servings }}"></label>
@@ -21,7 +22,7 @@
     </form>
     <div class="actions">
       <form method="post" action="/recipes/{{ r.key }}/shop"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="servings" value="{{ data.servings }}"><button class="btn">🛒 В покупки</button></form>
-      <form method="post" action="/recipes/{{ r.key }}/favorite"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/recipes/{{ r.key }}"><button class="btn ghost">{{ '★ В обраному' if r.fav else '☆ В обране' }}</button></form>
+      <form method="post" action="/recipes/{{ r.key }}/favorite"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/recipes/{{ r.key }}"><button class="btn ghost">{{ '♥ В улюблених' if r.fav else '♡ В улюблені' }}</button></form>
       {% if r.own %}<form method="post" action="/my-recipes/{{ r.key[1:] }}/delete" onsubmit="return confirm('Видалити рецепт?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link small">видалити мій рецепт</button></form>{% endif %}
     </div>
   </div>

@@ -93,6 +93,23 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 
+class Profile(Base):
+    """Особистий профіль власника кабінету: як звертатися, дієти, що не любить, рівень, час на готування."""
+    __tablename__ = "profiles"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    display_name: Mapped[str | None] = mapped_column(EncText, nullable=True)
+    diets: Mapped[list] = mapped_column(EncJSON, default=list)
+    dislikes: Mapped[list] = mapped_column(EncJSON, default=list)
+    skill: Mapped[str | None] = mapped_column(EncText, nullable=True)        # початківець | впевнено | професійно
+    max_minutes: Mapped[str | None] = mapped_column(EncText, nullable=True)  # час на готування в будні
+    about: Mapped[str | None] = mapped_column(EncText, nullable=True)        # вільна примітка («готую для двох дітей»)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+    def as_dict(self) -> dict:
+        return {"name": self.display_name or "", "diets": list(self.diets or []), "dislikes": list(self.dislikes or []),
+                "skill": self.skill or "", "max_minutes": self.max_minutes or "", "about": self.about or ""}
+
+
 class FamilyMember(Base):
     """Довготривала пам'ять про родину: алергії й вегетаріанство кожного."""
     __tablename__ = "family"
@@ -150,7 +167,21 @@ class ChatMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 
-USER_TABLES = (ChatMessage, ShoppingItem, OwnRecipe, Favorite, FamilyMember)
+USER_TABLES = (ChatMessage, ShoppingItem, OwnRecipe, Favorite, FamilyMember, Profile)
+
+
+def profile_of(session, user_id: int) -> dict:
+    p = session.get(Profile, user_id)
+    return p.as_dict() if p else Profile(user_id=user_id).as_dict()
+
+
+def get_or_create_profile(session, user_id: int) -> Profile:
+    p = session.get(Profile, user_id)
+    if p is None:
+        p = Profile(user_id=user_id, diets=[], dislikes=[])
+        session.add(p)
+        session.flush()
+    return p
 
 
 def split_list(value: str | None) -> list[str]:

@@ -69,10 +69,63 @@ def recipe_allergens(r) -> list[str]:
     return out
 
 
-def conflicts(r, family: list[dict]) -> list[dict]:
-    """Хто з родини не може їсти цю страву і чому. family: [{name, allergies, vegetarian}]."""
+# ── Дієти (стилі харчування, не лікувальні) ──────────────────────────────────
+MEAT_RE = re.compile(r"курк|кур'|курят|свин|ялов|фарш|м'яс|м’яс|бекон|ковбас|сердечк|теля|індич|качк|шинк|ростбіф|печінк", re.I)
+SUGAR_RE = re.compile(r"цукор|цукров|мед\b|медов|сироп|шоколад|згущ|ваніл\w* пудинг|крем", re.I)
+
+
+def _text_of(r) -> str:
+    return " ".join([r.get("name", "")] + list(r.get("ingredients") or []) + [a[0] for a in (r.get("amounts") or [])])
+
+
+def _has_meat(r) -> bool:
+    return not r.get("vegetarian") and bool(MEAT_RE.search(_text_of(r)))
+
+
+def _nut(r, key):
+    n = nutrition(r)
+    return None if n is None else n[key]
+
+
+DIETS = {
+    "вегетаріанська": ("без м'яса й риби", lambda r: bool(r.get("vegetarian"))),
+    "веганська": ("без продуктів тваринного походження",
+                  lambda r: bool(r.get("vegetarian")) and not {"молоко", "яйця", "мед", "риба", "морепродукти"} & set(recipe_allergens(r))),
+    "пескетаріанська": ("риба й морепродукти так, м'ясо — ні", lambda r: bool(r.get("vegetarian")) or not _has_meat(r)),
+    "без глютену": ("без пшениці, жита, ячменю", lambda r: bool(r.get("gluten_free"))),
+    "без лактози": ("без молока, вершків, сиру", lambda r: "молоко" not in recipe_allergens(r)),
+    "без цукру": ("без цукру, меду, сиропів", lambda r: not SUGAR_RE.search(_text_of(r))),
+    "низьковуглеводна": ("до 20 г вуглеводів на порцію", lambda r: (_nut(r, "carbs_g") or 999) <= 20),
+    "легка": ("до 450 ккал на порцію", lambda r: (_nut(r, "kcal") or 9999) <= 450),
+    "високобілкова": ("від 25 г білка на порцію", lambda r: (_nut(r, "protein_g") or 0) >= 25),
+}
+DIET_NAMES = list(DIETS)
+NEEDS_NUTRITION = {"низьковуглеводна", "легка", "високобілкова"}
+
+
+def diet_violations(r, diets: list[str]) -> list[str]:
+    return [d for d in diets or [] if d in DIETS and not DIETS[d][1](r)]
+
+
+def fits_diets(r) -> list[str]:
+    return [d for d in DIETS if DIETS[d][1](r)]
+
+
+def dislike_hits(r, dislikes: list[str]) -> list[str]:
+    text = _nz(_text_of(r))
+    return [d for d in dislikes or [] if d.strip() and stem(d) in text]
+
+
+def conflicts(r, family: list[dict], profile: dict | None = None) -> list[dict]:
+    """Хто не може чи не хоче їсти цю страву і чому.
+    family: [{name, allergies, vegetarian}]; profile: {name, diets, dislikes} — власник кабінету."""
     a = recipe_allergens(r)
     out = []
+    if profile:
+        what = [f"дієта: {d}" for d in diet_violations(r, profile.get("diets", []))]
+        what += [f"не любить: {d}" for d in dislike_hits(r, profile.get("dislikes", []))]
+        if what:
+            out.append({"хто": profile.get("name") or "я", "що": what})
     for m in family:
         what = [x for x in m.get("allergies", []) if x in a]
         if m.get("vegetarian") and not r.get("vegetarian"):
@@ -80,6 +133,23 @@ def conflicts(r, family: list[dict]) -> list[dict]:
         if what:
             out.append({"хто": m.get("name") or "член родини", "що": what})
     return out
+
+
+def profile_summary(profile: dict | None) -> str:
+    if not profile:
+        return "не заповнено"
+    parts = []
+    if profile.get("name"):
+        parts.append(f"ім'я: {profile['name']}")
+    if profile.get("diets"):
+        parts.append("дієти: " + ", ".join(profile["diets"]))
+    if profile.get("dislikes"):
+        parts.append("не любить: " + ", ".join(profile["dislikes"]))
+    if profile.get("skill"):
+        parts.append(f"рівень: {profile['skill']}")
+    if profile.get("max_minutes"):
+        parts.append(f"у будні — до {profile['max_minutes']} хв")
+    return "; ".join(parts) or "не заповнено"
 
 
 def family_summary(family: list[dict]) -> str:
@@ -129,9 +199,14 @@ def find_recipe(name: str, pool: list[dict]) -> dict | None:
 
 
 def search(query: str = "", have: list[str] | None = None, pool: list[dict] | None = None,
-           family: list[dict] | None = None, limit: int = 5) -> dict:
+           family: list[dict] | None = None, limit: int = 5, profile: dict | None = None,
+           diets: list[str] | None = None) -> dict:
+    """diets — разова дієта з запиту («щось веганське»), profile — постійні дієти й «не люблю» власника кабінету."""
     pool = pool or RECIPES
     family = family or []
+    extra = [d for d in (diets or []) if d in DIETS]
+    if extra:
+        pool = [r for r in pool if not diet_violations(r, extra)]
     q = [stem(w) for w in _norm(query).split() if len(w) > 2]
     have = [_norm(h) for h in (have or []) if _norm(h)]
     scored = []
@@ -146,7 +221,7 @@ def search(query: str = "", have: list[str] | None = None, pool: list[dict] | No
     scored.sort(key=lambda x: -x[0])
     found, excluded = [], []
     for s, r in scored:
-        c = conflicts(r, family)
+        c = conflicts(r, family, profile)
         if c:
             excluded.append({"name": r["name"], "conflicts": c})
             continue
@@ -154,9 +229,9 @@ def search(query: str = "", have: list[str] | None = None, pool: list[dict] | No
         found.append({"name": r["name"], "key": r["key"], "time": r.get("time"), "servings": r.get("servings"),
                       "category": r.get("category"), "description": r.get("description"),
                       "missing_ingredients": missing if have else None})
-    return {"found": len(found[:limit]), "recipes": found[:limit], "excluded_for_family": excluded[:5],
-            "family": family_summary(family),
-            "message": None if found else "У базі немає підхожих і безпечних для родини страв."}
+    return {"found": len(found[:limit]), "diet_filter": extra or None, "profile": profile_summary(profile),
+            "family": family_summary(family), "recipes": found[:limit], "excluded_for_family": excluded[:5],
+            "message": None if found else "У базі немає страв, що підходять під запит, дієти й алергії родини."}
 
 
 # ── Порції: кожну кількість множить код ──────────────────────────────────────

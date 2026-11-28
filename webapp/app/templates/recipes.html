@@ -9,9 +9,11 @@
   <input type="search" name="q" value="{{ q }}" placeholder="Пошук: сирники, лосось…">
   <select name="cat"><option value="">Усі категорії</option>
     {% for c in categories %}<option {{ 'selected' if c == cat }}>{{ c }}</option>{% endfor %}</select>
+  <select name="diet"><option value="">Будь-яка дієта</option>
+    {% for d, v in diets.items() %}<option value="{{ d }}" {{ 'selected' if d == diet }}>{{ d }} — {{ v[0] }}</option>{% endfor %}</select>
   {% if col %}<input type="hidden" name="col" value="{{ col }}">{% endif %}
-  <label class="check"><input type="checkbox" name="safe" value="1" {{ 'checked' if safe }}> Лише безпечні для родини</label>
-  <label class="check"><input type="checkbox" name="fav" value="1" {{ 'checked' if fav }}> ★ Обране</label>
+  <label class="check"><input type="checkbox" name="safe" value="1" {{ 'checked' if safe }}> Лише для мене й родини</label>
+  <label class="check"><input type="checkbox" name="fav" value="1" {{ 'checked' if fav }}> ♥ Улюблені</label>
   <button class="btn ghost">Показати</button>
 </form>
 <div class="pills">
@@ -20,19 +22,6 @@
 </div>
 {% if not cards %}<p class="muted">Нічого не знайдено. Спробуйте інший пошук або зніміть фільтри.</p>{% endif %}
 <div class="grid">
-  {% for r in cards %}
-  <a class="rcard" href="/recipes/{{ r.key }}">
-    {% if r.img %}<div class="ph" style="background-image:url('/static/img/{{ r.img }}')"></div>
-    {% else %}<div class="ph noimg">ваш рецепт</div>{% endif %}
-    {% if r.fav %}<span class="favmark">★</span>{% endif %}
-    <div class="body">
-      <span class="cat">{{ r.category }}</span>
-      <h3>{{ r.name }}</h3>
-      <span class="muted small">{{ r.description }}</span>
-      {% if r.conflicts %}<span class="warn">⚠ {% for c in r.conflicts %}{{ c['хто'] }}: {{ c['що'] | join(', ') }}{{ '; ' if not loop.last }}{% endfor %}</span>{% endif %}
-      <span class="meta">⏱ {{ r.time }} · {{ r.servings }} порц.</span>
-    </div>
-  </a>
-  {% endfor %}
+  {% for r in cards %}{% include "_card.html" %}{% endfor %}
 </div>
 {% endblock %}

@@ -6,6 +6,7 @@
   const send = document.getElementById("send");
   const examples = document.getElementById("examples");
   const familyBox = document.getElementById("familybox");
+  const profileBox = document.getElementById("profilebox");
   const shopBox = document.getElementById("shopbox");
 
   const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -162,6 +163,17 @@
 
   function renderSide(d) {
     if (!d) return;
+    if (profileBox && d.profile) {
+      profileBox.innerHTML = "";
+      const p = d.profile, dl = h("dl", "kv");
+      const row = (k, v) => { if (v) { dl.appendChild(h("dt", null, k)); dl.appendChild(h("dd", null, v)); } };
+      row("Ім'я", p.name);
+      row("Дієти", (p.diets || []).join(", "));
+      row("Не люблю", (p.dislikes || []).join(", "));
+      row("Улюблені", d.favorites ? "♥ " + d.favorites : "");
+      if (!dl.children.length) profileBox.appendChild(h("p", "muted small", "Профіль порожній. Оберіть дієти в кабінеті або скажіть у чаті."));
+      else profileBox.appendChild(dl);
+    }
     if (familyBox) {
       familyBox.innerHTML = "";
       if (!d.family || !d.family.length) familyBox.appendChild(h("p", "muted small", "Поки нікого. Скажіть у чаті «у сина алергія на горіхи» або заповніть кабінет."));

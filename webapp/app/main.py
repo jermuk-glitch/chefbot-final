@@ -22,7 +22,8 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import agent as cb_agent
 from . import kitchen
 from .db import (USER_TABLES, ChatMessage, Favorite, FamilyMember, OwnRecipe, SessionLocal, ShoppingItem, User,
-                 family_of, favorites_of, init_db, own_recipes_of, shopping_of, split_list)
+                 family_of, favorites_of, get_or_create_profile, init_db, own_recipes_of, profile_of, shopping_of,
+                 split_list)
 from .security import (APP_SECRET, HAS_ENCRYPTION_KEY, IS_DEV_SECRET, blind_index, decrypt_key, encrypt_key,
                        hash_password, mask_key, verify_password)
 
@@ -89,14 +90,15 @@ def redirect(url: str):
     return RedirectResponse(url, status_code=303)
 
 
-def user_pool(user_id: int) -> tuple[list[dict], list[dict], set[str]]:
+def user_pool(user_id: int) -> tuple[list[dict], list[dict], set[str], dict]:
     with SessionLocal() as s:
-        return kitchen.all_recipes(own_recipes_of(s, user_id)), family_of(s, user_id), favorites_of(s, user_id)
+        return (kitchen.all_recipes(own_recipes_of(s, user_id)), family_of(s, user_id), favorites_of(s, user_id),
+                profile_of(s, user_id))
 
 
-def card(r: dict, family: list[dict], favs: set[str]) -> dict:
-    return {**r, "conflicts": kitchen.conflicts(r, family), "fav": r["key"] in favs,
-            "allergens": kitchen.recipe_allergens(r)}
+def card(r: dict, family: list[dict], favs: set[str], profile: dict | None = None) -> dict:
+    return {**r, "conflicts": kitchen.conflicts(r, family, profile), "fav": r["key"] in favs,
+            "allergens": kitchen.recipe_allergens(r), "diets_ok": kitchen.fits_diets(r)}
 
 
 # ── Вхід ─────────────────────────────────────────────────────────────────────
@@ -166,8 +168,10 @@ def logout(request: Request, csrf: str = Form(None)):
 def side_data(user_id: int) -> dict:
     with SessionLocal() as s:
         family = family_of(s, user_id)
+        profile = profile_of(s, user_id)
+        favs = len(favorites_of(s, user_id))
         shop = [{"name": i.name, "qty": i.qty} for i in shopping_of(s, user_id) if not i.done]
-    return {"family": family, "shopping": shop[:12], "shopping_total": len(shop)}
+    return {"family": family, "profile": profile, "favorites": favs, "shopping": shop[:12], "shopping_total": len(shop)}
 
 
 @app.get("/chat", response_class=HTMLResponse)
@@ -216,8 +220,8 @@ def chat_clear(request: Request, csrf: str = Form(None), user: User = Depends(re
 # ── Рецептурник ──────────────────────────────────────────────────────────────
 @app.get("/recipes", response_class=HTMLResponse)
 def recipes_page(request: Request, user: User = Depends(require_user), q: str = "", cat: str = "", col: str = "",
-                 safe: int = 0, fav: int = 0):
-    pool, family, favs = user_pool(user.id)
+                 safe: int = 0, fav: int = 0, diet: str = ""):
+    pool, family, favs, profile = user_pool(user.id)
     items = pool
     if q.strip():
         keys = {x["key"] for x in kitchen.search(q, None, pool, [], limit=60)["recipes"]}
@@ -228,23 +232,26 @@ def recipes_page(request: Request, user: User = Depends(require_user), q: str = 
         items = [r for r in items if kitchen.COLLECTIONS[col](r)]
     if fav:
         items = [r for r in items if r["key"] in favs]
-    cards = [card(r, family, favs) for r in items]
+    if diet in kitchen.DIETS:
+        items = [r for r in items if not kitchen.diet_violations(r, [diet])]
+    cards = [card(r, family, favs, profile) for r in items]
     if safe:
         cards = [c for c in cards if not c["conflicts"]]
-    return render(request, "recipes.html", cards=cards, q=q, cat=cat, col=col, safe=safe, fav=fav,
+    return render(request, "recipes.html", cards=cards, q=q, cat=cat, col=col, safe=safe, fav=fav, diet=diet,
+                  diets=kitchen.DIETS, back=str(request.url.path) + ("?" + request.url.query if request.url.query else ""),
                   categories=kitchen.CATEGORIES + (["Мої рецепти"] if any(r.get("own") for r in pool) else []),
                   collections=list(kitchen.COLLECTIONS), family=family, total=len(pool))
 
 
 @app.get("/recipes/{key}", response_class=HTMLResponse)
 def recipe_page(request: Request, key: str, user: User = Depends(require_user), servings: int = 0, added: int = 0):
-    pool, family, favs = user_pool(user.id)
+    pool, family, favs, profile = user_pool(user.id)
     r = next((x for x in pool if x["key"] == key), None)
     if not r:
         raise HTTPException(status_code=404, detail="Рецепт не знайдено")
     n = max(1, min(servings or kitchen.base_servings(r), 40))
     data = kitchen.scaled(r, n)
-    return render(request, "recipe.html", r=card(r, family, favs), data=data, nut=kitchen.nutrition(r),
+    return render(request, "recipe.html", r=card(r, family, favs, profile), data=data, nut=kitchen.nutrition(r),
                   drinks=kitchen.drinks_for(r), added=added, family=family)
 
 
@@ -256,7 +263,7 @@ def recipe_fav(request: Request, key: str, csrf: str = Form(None), back: str = F
         ex = s.scalar(select(Favorite).where(Favorite.user_id == user.id, Favorite.recipe_key == key))
         if ex:
             s.delete(ex)
-        else:
+        elif any(r["key"] == key for r in kitchen.all_recipes(own_recipes_of(s, user.id))):
             s.add(Favorite(user_id=user.id, recipe_key=key[:16]))
     return redirect(back if back.startswith("/") else "/recipes")
 
@@ -265,7 +272,7 @@ def recipe_fav(request: Request, key: str, csrf: str = Form(None), back: str = F
 def recipe_shop(request: Request, key: str, servings: int = Form(0), csrf: str = Form(None),
                 user: User = Depends(require_user)):
     check_csrf(request, csrf)
-    pool, _, _ = user_pool(user.id)
+    pool = user_pool(user.id)[0]
     r = next((x for x in pool if x["key"] == key), None)
     if not r:
         raise HTTPException(status_code=404)
@@ -320,10 +327,56 @@ def own_delete(request: Request, rid: int, csrf: str = Form(None), user: User = 
     return redirect("/recipes?cat=Мої рецепти")
 
 
+# ── Особистий кабінет ────────────────────────────────────────────────────────
+SKILLS = ["початківець", "впевнено", "професійно"]
+TIMES = ["20", "40", "60", ""]
+
+
+@app.get("/cabinet", response_class=HTMLResponse)
+def cabinet_page(request: Request, user: User = Depends(require_user), saved: int = 0):
+    pool, family, favs, profile = user_pool(user.id)
+    with SessionLocal() as s:
+        shop = [i for i in shopping_of(s, user.id) if not i.done]
+    fav_cards = [card(r, family, favs, profile) for r in pool if r["key"] in favs]
+    own = [r for r in pool if r.get("own")]
+    suitable = sum(1 for r in pool if not kitchen.conflicts(r, family, profile))
+    return render(request, "cabinet.html", p=profile, family=family, diets=kitchen.DIETS, skills=SKILLS, times=TIMES,
+                  favs=fav_cards[:4], fav_total=len(fav_cards), own_total=len(own), shop_total=len(shop),
+                  suitable=suitable, total=len(pool), saved=saved, servings=user.default_servings,
+                  since=user.created_at)
+
+
+@app.post("/cabinet/profile")
+async def cabinet_save(request: Request, user: User = Depends(require_user)):
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    dislikes = sorted({x.strip().lower()[:30] for x in (form.get("dislikes") or "").split(",") if x.strip()})[:30]
+    with SessionLocal.begin() as s:
+        p = get_or_create_profile(s, user.id)
+        p.display_name = (form.get("display_name") or "").strip()[:40] or None
+        p.diets = [d for d in form.getlist("diets") if d in kitchen.DIETS]
+        p.dislikes = dislikes
+        p.skill = form.get("skill") if form.get("skill") in SKILLS else None
+        p.max_minutes = form.get("max_minutes") if form.get("max_minutes") in TIMES and form.get("max_minutes") else None
+        p.about = (form.get("about") or "").strip()[:300] or None
+        try:
+            s.get(User, user.id).default_servings = max(1, min(int(form.get("servings") or 4), 20))
+        except ValueError:
+            pass
+    return redirect("/cabinet?saved=1")
+
+
+@app.get("/favorites", response_class=HTMLResponse)
+def favorites_page(request: Request, user: User = Depends(require_user)):
+    pool, family, favs, profile = user_pool(user.id)
+    cards = [card(r, family, favs, profile) for r in pool if r["key"] in favs]
+    return render(request, "favorites.html", cards=cards, back="/favorites")
+
+
 # ── Кабінет: родина ──────────────────────────────────────────────────────────
 @app.get("/family", response_class=HTMLResponse)
 def family_page(request: Request, user: User = Depends(require_user), saved: int = 0):
-    pool, family, _ = user_pool(user.id)
+    pool, family, _, _ = user_pool(user.id)
     safe = sum(1 for r in pool if not kitchen.conflicts(r, family))
     return render(request, "family.html", family=family, allergens=kitchen.ALLERGEN_NAMES, saved=saved,
                   safe=safe, total=len(pool), servings=user.default_servings)

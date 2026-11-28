@@ -66,6 +66,12 @@ def scripted_model(body: dict) -> dict:
             return _reply_text(f"Оцінка: ≈ {res.get('kcal')} ккал на порцію.")
         if name == "add_to_shopping":
             return _reply_text(f"Додала {res.get('items_added')} продуктів до списку покупок.")
+        if name == "save_preferences":
+            return _reply_text("Зберегла у профіль: " + res.get("profile", ""))
+        if name == "add_favorite":
+            return _reply_text(f"Зберегла «{res.get('saved')}» в улюблені.")
+        if name == "list_favorites":
+            return _reply_text("Ваші улюблені: " + ", ".join(f["name"] for f in res.get("favorites", [])))
         if name == "save_family_member":
             return _reply_text("Запам'ятала: " + res.get("family", ""))
         return _reply_text("Готово.")
@@ -78,6 +84,14 @@ def scripted_model(body: dict) -> dict:
         return _reply_text("Раджу пасту з креветками у вершковому соусі — Паста з креветками у вершковому соусі чудова.")
     if "MOCK_INVENT" in user:
         return _reply_call("convert_units", {"amount": 1, "from_unit": "склянка", "to_unit": "г", "ingredient": "кіноа"})
+    if "дієт" in low and "не люблю" in low:
+        return _reply_call("save_preferences", {"diets": ["пескетаріанська"], "dislikes": ["гриби"], "name": "Надія"})
+    if "що в мене в улюблених" in low or "що в улюблених" in low:
+        return _reply_call("list_favorites", {})
+    if "улюблен" in low:
+        return _reply_call("add_favorite", {"dish": "сирники"})
+    if "легке" in low:
+        return _reply_call("search_recipes", {"query": "", "diets": ["легка"]})
     if "алергія" in low:
         return _reply_call("save_family_member", {"name": "син", "allergies": ["горіхи"]})
     if "склянк" in low:

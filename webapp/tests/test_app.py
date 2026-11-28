@@ -123,7 +123,7 @@ def test_allergen_guard_on_answer(browser):
     browser.set_key()
     browser.c.post("/family/add", data={"name": "Оля", "allergies": ["морепродукти"], "csrf": browser.csrf("/family")})
     r = browser.chat("MOCK_ALLERGEN що на вечерю?").json()
-    assert "не підходить для родини" in r["reply"] and "output-check: алерген родини" in r["tools"]
+    assert "не підходить" in r["reply"] and "output-check: алерген чи дієта" in r["tools"]
 
 
 def test_shopping_real_and_fake(browser):
@@ -276,3 +276,82 @@ def test_everything_encrypted_at_rest(browser):
     for secret in (name, "AIzaPLAINKEY987654", "Соломійка", "Ваніль", "2 стручки", "склянках", "convert_units"):
         assert secret not in raw, f"у БД відкритим текстом: {secret}"
     assert "Соломійка" in browser.c.get("/family").text
+
+
+# ── Дієти, улюблені, особистий кабінет ───────────────────────────────────────
+def test_diet_rules():
+    vegan = [r["name"] for r in kitchen.RECIPES if not kitchen.diet_violations(r, ["веганська"])]
+    assert vegan and all(not {"молоко", "яйця", "мед"} & set(kitchen.recipe_allergens(kitchen.find_recipe(n, kitchen.RECIPES))) for n in vegan)
+    steak = kitchen.find_recipe("Стейк з перцевим", kitchen.RECIPES)
+    assert "вегетаріанська" in kitchen.diet_violations(steak, ["вегетаріанська", "без глютену"])
+    assert "без глютену" not in kitchen.diet_violations(steak, ["без глютену"])
+    salmon = kitchen.find_recipe("Лосось у вершковому маринаді", kitchen.RECIPES)
+    assert not kitchen.diet_violations(salmon, ["пескетаріанська"])  # риба — так, м'ясо — ні
+    light = kitchen.search("", diets=["легка"])
+    assert light["found"] and all((kitchen.nutrition(kitchen.find_recipe(x["name"], kitchen.RECIPES)) or {"kcal": 9999})["kcal"] <= 450
+                                  for x in light["recipes"])
+
+
+def test_cabinet_profile_filters_recipes(browser):
+    browser.register(uname())
+    browser.c.post("/cabinet/profile", data={"display_name": "Надія", "diets": ["вегетаріанська"], "dislikes": "часник",
+                                             "skill": "впевнено", "max_minutes": "40", "servings": "3",
+                                             "csrf": browser.csrf("/cabinet")})
+    page = browser.c.get("/cabinet").text
+    assert "Вітаю" in page and "Надія" in page and 'value="вегетаріанська" checked' in page
+    safe = browser.c.get("/recipes?safe=1").text
+    assert "Стейк з перцевим соусом" not in safe and "Деруни" in safe
+    assert "дієта: вегетаріанська" in browser.c.get("/recipes").text
+    vegan = browser.c.get("/recipes?diet=веганська").text
+    assert "Стейк з цвітної капусти" in vegan and "Сирники" not in vegan
+
+
+def test_favorites_page_and_toggle(browser):
+    browser.register(uname())
+    assert "Тут з'являться" in browser.c.get("/favorites").text
+    browser.c.post("/recipes/r29/favorite", data={"csrf": browser.csrf("/recipes"), "back": "/recipes"})
+    fav = browser.c.get("/favorites").text
+    assert "Сирники з персиками" in fav and "♥" in fav
+    browser.c.post("/recipes/zz99/favorite", data={"csrf": browser.csrf("/recipes"), "back": "/recipes"})  # неіснуючий
+    assert browser.c.get("/favorites").text.count('class="rcard"') == 1
+    browser.c.post("/recipes/r29/favorite", data={"csrf": browser.csrf("/recipes"), "back": "/recipes"})
+    assert "Сирники з персиками" not in browser.c.get("/favorites").text
+
+
+def test_preferences_and_favorites_from_chat(browser):
+    browser.register(uname())
+    browser.set_key()
+    r = browser.chat("Я на пескетаріанській дієті, не люблю гриби").json()
+    assert "save_preferences" in r["tools"] and r["side"]["profile"]["diets"] == ["пескетаріанська"]
+    assert r["side"]["profile"]["name"] == "Надія" and "гриби" in r["side"]["profile"]["dislikes"]
+    f = browser.chat("Збережи сирники в улюблені").json()
+    assert "add_favorite" in f["tools"] and f["side"]["favorites"] == 1
+    lst = browser.chat("Що в мене в улюблених?").json()
+    assert "Сирники" in lst["reply"]
+    mock_gemini.REQUESTS.clear()
+    browser.chat("Привіт")
+    sent = str(mock_gemini.REQUESTS[0]["body"])
+    assert "пескетаріанська" in sent and "Сирники з персиками" in sent  # профіль і улюблені — у контексті моделі
+
+
+def test_profile_diet_applied_in_agent_search(browser):
+    browser.register(uname())
+    browser.set_key()
+    browser.c.post("/cabinet/profile", data={"diets": ["вегетаріанська"], "csrf": browser.csrf("/cabinet")})
+    r = browser.chat("Щось легке на вечерю").json()
+    res = r["debug"]["tools"][0]["result"]
+    assert '"diet_filter": ["легка"]' in res and "вегетаріанська" in res
+
+
+def test_profiles_isolated_and_encrypted():
+    from sqlalchemy import text
+    from app.db import engine
+    a, b = Browser(), Browser()
+    a.register(uname()); b.register(uname())
+    a.c.post("/cabinet/profile", data={"display_name": "Зореслава", "diets": ["веганська"], "dislikes": "кориандр",
+                                       "about": "готую для близнят", "csrf": a.csrf("/cabinet")})
+    assert "Зореслава" not in b.c.get("/cabinet").text
+    with engine.connect() as conn:
+        raw = " ".join(" ".join(str(v) for v in row) for row in conn.execute(text("SELECT * FROM profiles")))
+    for secret in ("Зореслава", "веганська", "кориандр", "близнят"):
+        assert secret not in raw

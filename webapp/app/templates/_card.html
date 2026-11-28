@@ -1,0 +1,18 @@
+{# Картка рецепта з сердечком «в улюблені». Потрібні: r, csrf, back #}
+<div class="rcard">
+  <a class="cardlink" href="/recipes/{{ r.key }}">
+    {% if r.img %}<div class="ph" style="background-image:url('/static/img/{{ r.img }}')"></div>
+    {% else %}<div class="ph noimg">ваш рецепт</div>{% endif %}
+    <div class="body">
+      <span class="cat">{{ r.category }}</span>
+      <h3>{{ r.name }}</h3>
+      <span class="muted small">{{ r.description }}</span>
+      {% if r.conflicts %}<span class="warn">⚠ {% for c in r.conflicts %}{{ c['хто'] }}: {{ c['що'] | join(', ') }}{{ '; ' if not loop.last }}{% endfor %}</span>{% endif %}
+      <span class="meta">⏱ {{ r.time }} · {{ r.servings }} порц.</span>
+    </div>
+  </a>
+  <form method="post" action="/recipes/{{ r.key }}/favorite" class="heartform">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ back }}">
+    <button class="heart {{ 'on' if r.fav }}" title="{{ 'Прибрати з улюблених' if r.fav else 'Зберегти в улюблені' }}" aria-label="Улюблені">{{ '♥' if r.fav else '♡' }}</button>
+  </form>
+</div>

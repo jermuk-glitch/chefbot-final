@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Мій кабінет · ChefBot{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div><p class="eyebrow">Мій кабінет · {{ user.username }}</p>
+  <h1>{% if p.name %}Вітаю, <em>{{ p.name }}</em>{% else %}Мій <em>кабінет</em>{% endif %}</h1></div>
+  <div class="subnav"><a class="pill on" href="/cabinet">Профіль</a><a class="pill" href="/family">Родина</a><a class="pill" href="/favorites">♥ Улюблені</a><a class="pill" href="/recipes?cat=Мої рецепти">Мої рецепти</a><a class="pill" href="/settings">Ключ Gemini</a></div>
+</div>
+{% if saved %}<p class="ok">Профіль збережено. ChefBot уже враховує його в рецептурнику й чаті.</p>{% endif %}
+<div class="stats">
+  <a class="card statcard" href="/recipes?safe=1"><span class="stat">{{ suitable }}</span><span>з {{ total }} страв підходять вам і родині</span></a>
+  <a class="card statcard" href="/favorites"><span class="stat">{{ fav_total }}</span><span>улюблених рецептів</span></a>
+  <a class="card statcard" href="/recipes?cat=Мої рецепти"><span class="stat">{{ own_total }}</span><span>моїх рецептів</span></a>
+  <a class="card statcard" href="/shopping"><span class="stat">{{ shop_total }}</span><span>продуктів купити</span></a>
+</div>
+<div class="grid2">
+  <form method="post" action="/cabinet/profile" class="card form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2>Мій профіль</h2>
+    <p class="muted small">Профіль бачите лише ви; він зберігається зашифрованим. ChefBot враховує його в кожній відповіді.</p>
+    <label>Як до вас звертатися<input name="display_name" maxlength="40" value="{{ p.name }}" placeholder="Надія"></label>
+    <fieldset class="dietset"><legend>Мої дієти</legend>
+      {% for d, v in diets.items() %}<label class="check diet"><input type="checkbox" name="diets" value="{{ d }}" {{ 'checked' if d in p.diets }}> <span><b>{{ d }}</b><br><span class="muted small">{{ v[0] }}</span></span></label>{% endfor %}
+    </fieldset>
+    <label>Не люблю (через кому)<input name="dislikes" value="{{ p.dislikes | join(', ') }}" placeholder="гриби, кінза, оливки"></label>
+    <div class="grid2">
+      <label>Мій рівень
+        <select name="skill"><option value="">—</option>{% for s in skills %}<option {{ 'selected' if s == p.skill }}>{{ s }}</option>{% endfor %}</select></label>
+      <label>Час у будні
+        <select name="max_minutes">{% for t in times %}<option value="{{ t }}" {{ 'selected' if t == p.max_minutes }}>{{ 'до ' ~ t ~ ' хв' if t else 'без обмежень' }}</option>{% endfor %}</select></label>
+    </div>
+    <label>Порцій зазвичай<input type="number" name="servings" min="1" max="20" value="{{ servings }}"></label>
+    <label>Про мою кухню<textarea name="about" rows="3" maxlength="300" placeholder="Готую для двох дітей, люблю італійську кухню…">{{ p.about }}</textarea></label>
+    <button class="btn">Зберегти профіль</button>
+  </form>
+  <div>
+    <section class="card">
+      <h2>Родина</h2>
+      {% if family %}
+      <dl class="kv">{% for m in family %}<dt>{{ m.name }}</dt><dd>{{ (m.allergies + (['вегетаріанець'] if m.vegetarian else [])) | join(', ') or 'без обмежень' }}</dd>{% endfor %}</dl>
+      {% else %}<p class="muted small">Ще нікого не додано.</p>{% endif %}
+      <a href="/family" class="small">Керувати родиною й алергіями →</a>
+    </section>
+    <section class="card">
+      <h2>Улюблені</h2>
+      {% if favs %}
+      <div class="mini">{% for r in favs %}<a href="/recipes/{{ r.key }}" class="minicard">{% if r.img %}<span style="background-image:url('/static/img/{{ r.img }}')"></span>{% else %}<span class="noimg"></span>{% endif %}<b>{{ r.name }}</b></a>{% endfor %}</div>
+      <a href="/favorites" class="small">Усі улюблені ({{ fav_total }}) →</a>
+      {% else %}<p class="muted small">Натисніть ♡ на картці рецепта — і він з'явиться тут.</p>{% endif %}
+    </section>
+    <section class="card">
+      <h2>Кабінет</h2>
+      <p class="small muted">Логін: <b>{{ user.username }}</b>{% if since %} · з {{ since.strftime('%d.%m.%Y') }}{% endif %}</p>
+      <div class="actions"><a class="btn ghost" href="/my-recipes/new">+ Мій рецепт</a><a class="btn ghost" href="/settings">Ключ і модель</a></div>
+    </section>
+  </div>
+</div>
+{% endblock %}

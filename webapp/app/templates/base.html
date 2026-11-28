@@ -14,19 +14,20 @@
 <header class="topbar">
   <a class="brand" href="/">Chef<span>Bot</span></a>
   {% if user %}
-  {% set p = request.url.path %}
+  {% set path = request.url.path %}
   <nav>
-    <a href="/chat" class="{{ 'active' if p == '/chat' }}">Чат</a>
-    <a href="/recipes" class="{{ 'active' if p.startswith('/recipes') or p.startswith('/my-recipes') }}">Рецептурник</a>
-    <a href="/family" class="{{ 'active' if p == '/family' }}">Мій кабінет</a>
-    <a href="/shopping" class="{{ 'active' if p == '/shopping' }}">Покупки</a>
-    <a href="/guide" class="{{ 'active' if p == '/guide' }}">Довідник</a>
-    <a href="/settings" class="{{ 'active' if p == '/settings' }}">Налаштування</a>
+    <a href="/chat" class="{{ 'active' if path == '/chat' }}">Чат</a>
+    <a href="/recipes" class="{{ 'active' if path.startswith('/recipes') or path.startswith('/my-recipes') }}">Рецептурник</a>
+    <a href="/favorites" class="{{ 'active' if path == '/favorites' }}">♥ Улюблені</a>
+    <a href="/cabinet" class="{{ 'active' if path in ('/cabinet', '/family') }}">Мій кабінет</a>
+    <a href="/shopping" class="{{ 'active' if path == '/shopping' }}">Покупки</a>
+    <a href="/guide" class="{{ 'active' if path == '/guide' }}">Довідник</a>
+    <a href="/settings" class="{{ 'active' if path == '/settings' }}">Налаштування</a>
   </nav>
   <form method="post" action="/logout" class="topright">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <button type="button" class="themebtn" id="themebtn">◐ Тема</button>
-    <span class="who">{{ user.username }}</span>
+    <a class="who" href="/cabinet">{{ user.username }}</a>
     <button class="link">Вийти</button>
   </form>
   {% else %}
