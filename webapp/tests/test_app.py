@@ -355,3 +355,26 @@ def test_profiles_isolated_and_encrypted():
         raw = " ".join(" ".join(str(v) for v in row) for row in conn.execute(text("SELECT * FROM profiles")))
     for secret in ("Зореслава", "веганська", "кориандр", "близнят"):
         assert secret not in raw
+
+
+
+def test_key_wizard_check_and_save(browser):
+    from app.agent import verify_key
+    bad, good = "BAD_KEY_000000000000000000000000000", "AIzaGOODKEY12345678901234567890123"
+    assert verify_key("")[0] == "invalid"
+    assert verify_key("not a key")[0] == "invalid"
+    assert verify_key(good)[0] == "ok"
+    assert verify_key(bad)[0] == "invalid"
+    browser.register(uname())
+    page = browser.c.get("/settings").text
+    assert "aistudio.google.com/api-keys" in page and "Перевірити ключ" in page and "Ключа ще немає" in page
+    csrf = browser.csrf("/settings")
+    assert browser.c.post("/settings/check-key", data={"api_key": bad, "csrf": csrf}).json()["status"] == "invalid"
+    assert browser.c.post("/settings/check-key", data={"api_key": good, "csrf": csrf}).json()["status"] == "ok"
+    assert browser.c.post("/settings/check-key", data={"api_key": good}).status_code == 400  # без CSRF
+    r = browser.c.post("/settings", data={"api_key": bad, "csrf": csrf}, follow_redirects=False)
+    assert "error=" in r.headers["location"]
+    r = browser.c.post("/settings", data={"api_key": good, "csrf": csrf}, follow_redirects=False)
+    assert r.headers["location"] == "/chat?ready=1"
+    assert "Ключ підключено" in browser.c.get("/chat?ready=1").text
+    assert "Ключ підключено" in browser.c.get("/settings").text

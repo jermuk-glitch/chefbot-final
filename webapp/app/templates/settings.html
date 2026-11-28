@@ -7,18 +7,49 @@
 {% if saved == 1 %}<p class="ok">Збережено.</p>{% endif %}
 {% if error %}<p class="alert">{{ error }}</p>{% endif %}
 
-<form method="post" action="/settings" class="card form">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <h2>Ваш ключ Gemini</h2>
-  <p class="muted small">Кожен користувач працює зі своїм ключем і своєю безкоштовною квотою.</p>
-  <ol class="small" style="margin:0;padding-left:1.2em">
-    <li>Відкрийте <a href="{{ keys_url }}" target="_blank" rel="noopener">Google AI Studio → API keys</a> і увійдіть своїм Google-акаунтом.</li>
-    <li>Натисніть <b>Create API key</b> і скопіюйте ключ (починається з <code>AIza</code>).</li>
-    <li>Вставте його нижче й натисніть «Зберегти».</li>
+<section class="card keywiz" id="keywiz">
+  <div class="kw-head">
+    <div><h2>Ваш ключ Gemini</h2>
+    <p class="muted small">Кожен користувач створює свій власний безкоштовний ключ — і працює зі своєю квотою. Картка не потрібна.</p></div>
+    <span class="kw-badge {{ 'on' if has_key else '' }}">{{ 'Ключ підключено · ' ~ masked if has_key else 'Ключа ще немає' }}</span>
+  </div>
+
+  <ol class="kw-steps">
+    <li class="kw-step" id="kw1">
+      <span class="kw-num">1</span>
+      <div><b>Створіть ключ у Google</b>
+        <p class="muted small">Відкриється Google AI Studio. Увійдіть своїм Google-акаунтом, натисніть <b>Create API key</b> → оберіть або створіть проєкт → <b>Copy</b>.</p>
+        <a class="btn" id="kw-open" href="{{ keys_url }}" target="_blank" rel="noopener">Згенерувати ключ у Google AI Studio ↗</a>
+      </div>
+    </li>
+    <li class="kw-step" id="kw2">
+      <span class="kw-num">2</span>
+      <div><b>Вставте ключ сюди</b>
+        <p class="muted small">Поверніться на цю вкладку. Ключ — один рядок, зазвичай починається з <code>AIza</code>.</p>
+        <div class="kw-row">
+          <input id="kw-key" form="kw-form" name="api_key" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…" aria-label="Ключ Gemini">
+          <button type="button" class="btn ghost" id="kw-paste">Вставити</button>
+          <button type="button" class="btn ghost" id="kw-eye" aria-label="Показати ключ">👁</button>
+        </div>
+      </div>
+    </li>
+    <li class="kw-step" id="kw3">
+      <span class="kw-num">3</span>
+      <div><b>Перевірте і збережіть</b>
+        <p class="muted small">ChefBot надішле до Google безкоштовний тестовий запит (квоту не витрачає) і збереже ключ лише якщо він працює.</p>
+        <div class="kw-row">
+          <button type="button" class="btn ghost" id="kw-check">Перевірити ключ</button>
+          <button class="btn" form="kw-form" id="kw-save">Зберегти ключ</button>
+        </div>
+        <p id="kw-status" class="small" role="status" hidden></p>
+      </div>
+    </li>
   </ol>
-  <p class="muted small">Ключ зберігається на сервері зашифрованим і використовується лише для ваших запитів; на сторінці видно тільки маску.</p>
-  {% if has_key %}<p>Поточний ключ: <code>{{ masked }}</code></p>{% endif %}
-  <label>{{ 'Новий ключ' if has_key else 'Ключ' }}<input name="api_key" type="password" autocomplete="off" placeholder="AIza…"></label>
+  <p class="muted small">🔒 Ключ шифрується на сервері (Fernet) і використовується лише для ваших запитів; на сторінці видно тільки маску. Видалити або замінити ключ можна будь-коли.</p>
+</section>
+
+<form method="post" action="/settings" class="card form" id="kw-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
   <h2>Модель</h2>
   <label>Модель Gemini
     <select name="model_id">
@@ -28,8 +59,42 @@
   </label>
   <label>Або вкажіть іншу назву моделі<input name="custom_model" placeholder="наприклад, gemini-2.5-flash"></label>
   <p class="muted small">Обрана модель пробується першою. Якщо вона перевантажена (503), вичерпано ліміт (429) або її не знайдено, ChefBot по черзі пробує інші: {{ models | join(' → ') }}.</p>
-  <button class="btn">Зберегти</button>
+  <button class="btn ghost">Зберегти модель</button>
 </form>
+
+<script>
+(() => {
+  const key = document.getElementById('kw-key'), st = document.getElementById('kw-status');
+  const csrf = document.querySelector('#kw-form input[name=csrf]').value;
+  const show = (cls, msg) => { st.hidden = false; st.className = 'small ' + cls; st.textContent = msg; };
+  document.getElementById('kw-open').addEventListener('click', () => {
+    document.getElementById('kw1').classList.add('done'); setTimeout(() => key.focus(), 300);
+  });
+  document.getElementById('kw-eye').addEventListener('click', () => { key.type = key.type === 'password' ? 'text' : 'password'; });
+  const paste = document.getElementById('kw-paste');
+  if (!navigator.clipboard || !navigator.clipboard.readText) paste.hidden = true;
+  paste.addEventListener('click', async () => {
+    try { key.value = (await navigator.clipboard.readText()).trim(); key.dispatchEvent(new Event('input')); }
+    catch (e) { show('alert', 'Браузер не дав доступ до буфера — вставте ключ вручну (Ctrl/⌘+V).'); }
+  });
+  key.addEventListener('input', () => {
+    key.value = key.value.trim();
+    document.getElementById('kw2').classList.toggle('done', key.value.length > 30);
+  });
+  document.getElementById('kw-check').addEventListener('click', async (ev) => {
+    if (!key.value) { show('alert', 'Спершу вставте ключ.'); key.focus(); return; }
+    ev.target.disabled = true; show('muted', 'Перевіряю ключ у Google…');
+    try {
+      const fd = new FormData(); fd.append('api_key', key.value); fd.append('csrf', csrf);
+      const r = await fetch('/settings/check-key', {method: 'POST', body: fd});
+      const j = await r.json();
+      show(j.status === 'ok' ? 'ok' : (j.status === 'invalid' ? 'alert' : 'muted'), j.message);
+      document.getElementById('kw3').classList.toggle('done', j.status === 'ok');
+    } catch (e) { show('alert', 'Не вдалося перевірити. Оновіть сторінку і спробуйте ще раз.'); }
+    ev.target.disabled = false;
+  });
+})();
+</script>
 
 {% if has_key %}
 <form method="post" action="/settings/delete-key" class="card form">

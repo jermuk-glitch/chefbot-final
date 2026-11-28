@@ -195,3 +195,20 @@ a.who { text-decoration: none; }
   .msg { max-width: 94%; } h1 { font-size: 2.1rem; } .page { padding: 22px 16px; }
   .topbar { padding: 10px 16px; gap: 10px; } .topright { margin-left: 0; width: 100%; justify-content: space-between; }
 }
+
+/* key wizard */
+.keywiz .kw-head { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+.kw-badge { font-size: .8rem; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.kw-badge.on { background: #E1EFE6; color: #24563D; border-color: #C2DDCB; }
+:root[data-theme="dark"] .kw-badge.on { background: #16301F; color: #A9DDBF; border-color: #24503A; }
+.kw-steps { list-style: none; margin: 18px 0 8px; padding: 0; display: grid; gap: 14px; }
+.kw-step { display: grid; grid-template-columns: 34px 1fr; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; }
+.kw-step p { margin: 4px 0 10px; }
+.kw-num { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 600;
+  border: 1px solid var(--line); }
+.kw-step.done .kw-num { background: #24563D; color: #fff; border-color: #24563D; font-size: 0; }
+.kw-step.done .kw-num::after { content: "✓"; font-size: 1rem; }
+.kw-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.kw-row input { flex: 1 1 220px; min-width: 0; font-family: ui-monospace, monospace; }
+#kw-status { margin: 10px 0 0; }
+#kw-status.ok, #kw-status.alert { padding: 8px 12px; }

@@ -11,6 +11,8 @@ import json
 import os
 import re
 import time
+
+import httpx
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -318,6 +320,37 @@ def make_model(model_id: str, api_key: str) -> Gemini:
         return Gemini(id=model_id, api_key=api_key,
                       client_params={"http_options": {"base_url": GEMINI_BASE_URL, "timeout": 30000}}, **params)
     return Gemini(id=model_id, api_key=api_key, timeout=60, **params)
+
+
+KEY_RE = re.compile(r"^[A-Za-z0-9_\-]{6,200}$")
+
+
+def verify_key(api_key: str) -> tuple[str, str]:
+    """Перевіряє ключ Gemini безкоштовним запитом «список моделей» (квоту не витрачає).
+    Повертає (status, message): ok | invalid | unknown."""
+    key = (api_key or "").strip()
+    if not key:
+        return "invalid", "Вставте ключ."
+    if not KEY_RE.match(key):
+        return "invalid", "Схоже, це не ключ Gemini: він має бути одним рядком без пробілів (зазвичай починається з AIza)."
+    base = (GEMINI_BASE_URL or "https://generativelanguage.googleapis.com").rstrip("/")
+    try:
+        r = httpx.get(f"{base}/v1beta/models", params={"pageSize": 50}, headers={"x-goog-api-key": key}, timeout=15)
+    except httpx.HTTPError:
+        return "unknown", "Не вдалося зв'язатися з Google. Ключ збережено, перевірка відбудеться під час першого запиту."
+    if r.status_code == 200:
+        names = [m.get("name", "").split("/")[-1] for m in r.json().get("models", [])]
+        flash = [n for n in names if "flash" in n]
+        tail = f" Доступно моделей Gemini: {len(names)}." if names else ""
+        return "ok", "Ключ працює." + tail + (f" Наприклад: {', '.join(flash[:3])}." if flash else "")
+    if r.status_code in (400, 401, 403):
+        txt = r.text.lower()
+        if "api key not valid" in txt or "api_key_invalid" in txt or r.status_code == 400:
+            return "invalid", "Google не прийняв ключ. Скопіюйте його ще раз повністю в AI Studio → API keys."
+        return "invalid", "Ключ заблоковано або Gemini API для нього не ввімкнено. Створіть новий ключ в AI Studio."
+    if r.status_code == 429:
+        return "ok", "Ключ дійсний, але квоту на хвилину вичерпано — зачекайте трохи."
+    return "unknown", f"Google відповів {r.status_code}. Ключ збережено, спробуйте чат пізніше."
 
 
 def build_agent(user_id: int, api_key: str, model_id: str, context: str, extra: str | None = None) -> Agent:

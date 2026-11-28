@@ -6,8 +6,9 @@
   <section class="chat card">
     <p class="eyebrow">Запитати ChefBot</p>
     {% if not has_key %}
-    <p class="alert">Щоб почати, додайте свій Gemini API-ключ у <a href="/settings">Налаштуваннях</a>.</p>
+    <p class="alert">Щоб почати, створіть свій безкоштовний ключ Gemini — це 1 хвилина. <a href="/settings">Створити ключ →</a></p>
     {% endif %}
+    {% if ready %}<p class="ok">Ключ підключено. ChefBot готовий — запитайте, що приготувати.</p>{% endif %}
     <div id="messages" class="messages" aria-live="polite"></div>
     <div id="examples" class="examples">
       <button type="button" class="chip">Що приготувати на недільний сніданок для всієї родини?</button>

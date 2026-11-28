@@ -116,6 +116,21 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def do_GET(self):
+        key = self.headers.get("x-goog-api-key")
+        REQUESTS.append({"path": self.path, "body": None, "key": key, "model": ""})
+        if key == "BAD_KEY_000000000000000000000000000":
+            payload, status = {"error": {"code": 400, "message": "API key not valid. Please pass a valid API key.",
+                                         "status": "INVALID_ARGUMENT"}}, 400
+        else:
+            payload, status = {"models": [{"name": "models/gemini-3.5-flash-lite"}, {"name": "models/gemini-2.5-flash"}]}, 200
+        data = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_POST(self):
         length = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(length) or b"{}")

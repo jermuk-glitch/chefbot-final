@@ -8,6 +8,7 @@ import re
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import quote
 
 os.environ.setdefault("AGNO_TELEMETRY", "false")
 
@@ -175,11 +176,12 @@ def side_data(user_id: int) -> dict:
 
 
 @app.get("/chat", response_class=HTMLResponse)
-def chat_page(request: Request, user: User = Depends(require_user)):
+def chat_page(request: Request, user: User = Depends(require_user), ready: int = 0):
     with SessionLocal() as s:
         rows = s.scalars(select(ChatMessage).where(ChatMessage.user_id == user.id).order_by(ChatMessage.id)).all()
     history = [{"role": m.role, "content": m.content, "tools": split_list(m.tools)} for m in rows]
-    return render(request, "chat.html", history=history, has_key=bool(user.api_key_enc), side=side_data(user.id))
+    return render(request, "chat.html", history=history, has_key=bool(user.api_key_enc), side=side_data(user.id),
+                  ready=ready)
 
 
 class ChatIn(BaseModel):
@@ -477,17 +479,33 @@ def settings_page(request: Request, user: User = Depends(require_user), welcome:
                   welcome=welcome, saved=saved, error=error, keys_url=AISTUDIO_KEYS_URL)
 
 
+@app.post("/settings/check-key")
+def settings_check_key(request: Request, api_key: str = Form(""), csrf: str = Form(None),
+                       user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    status, message = cb_agent.verify_key(api_key)
+    return JSONResponse({"status": status, "message": message})
+
+
 @app.post("/settings")
 def settings_save(request: Request, api_key: str = Form(""), model_id: str = Form(""), custom_model: str = Form(""),
                   csrf: str = Form(None), user: User = Depends(require_user)):
     check_csrf(request, csrf)
     chosen = (custom_model or model_id or "").strip()
+    key = api_key.strip()
+    if key:
+        status, message = cb_agent.verify_key(key)
+        if status == "invalid":
+            return redirect("/settings?error=" + quote("Ключ не збережено. " + message))
     with SessionLocal.begin() as s:
         u = s.get(User, user.id)
-        if api_key.strip():
-            u.api_key_enc = encrypt_key(api_key.strip())
+        first_key = key and not u.api_key_enc
+        if key:
+            u.api_key_enc = encrypt_key(key)
         if chosen and len(chosen) <= 80 and all(c.isalnum() or c in "-._" for c in chosen):
             u.model_id = chosen
+    if first_key:
+        return redirect("/chat?ready=1")
     return redirect("/settings?saved=1")
 
 
