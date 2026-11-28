@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Новий рецепт · ChefBot{% endblock %}
+{% block mainclass %}page narrow{% endblock %}
+{% block content %}
+<p class="eyebrow">Мої рецепти</p><h1>Додати <em>свій рецепт</em></h1>
+{% if error %}<p class="alert">{{ error }}</p>{% endif %}
+<form method="post" class="card form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Назва<input name="name" required maxlength="120" placeholder="Бабусині вареники з вишнями"></label>
+  <label>Короткий опис<input name="description" maxlength="300"></label>
+  <div class="grid2"><label>Час<input name="time" placeholder="40 хв"></label><label>Порцій<input name="servings" type="number" min="1" max="40" value="4"></label></div>
+  <label>Інгредієнти — кожен з нового рядка у форматі «продукт — кількість»<textarea name="amounts" rows="6" required placeholder="Борошно — 300 г&#10;Вишні — 400 г&#10;Цукор — 2 ст. л."></textarea></label>
+  <label>Кроки — кожен з нового рядка<textarea name="steps" rows="6" required></textarea></label>
+  <div class="checks">
+    <label class="check"><input type="checkbox" name="vegetarian"> вегетаріанське</label>
+    <label class="check"><input type="checkbox" name="gluten_free"> без глютену</label>
+    <label class="check"><input type="checkbox" name="nuts"> містить горіхи</label>
+  </div>
+  <button class="btn">Зберегти</button>
+  <p class="muted small">Рецепт бачите лише ви. ChefBot знайде його в чаті, перерахує порції й додасть продукти в покупки.</p>
+</form>
+{% endblock %}

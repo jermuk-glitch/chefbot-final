@@ -1,0 +1,183 @@
+"""База даних ChefBot: користувачі, родина, обране, власні рецепти, покупки, історія чату.
+
+Локально — SQLite-файл, на Railway — Postgres (змінна DATABASE_URL).
+Кожен запис прив'язаний до user_id: усі запити фільтруються за ним, тож
+користувачі не бачать даних одне одного.
+
+Шифрування: особисті поля мають тип Enc* — SQLAlchemy шифрує їх перед записом
+і розшифровує після читання (див. security.py). Відкриті лише службові поля:
+id, user_id, роль повідомлення, позначки, дати, хеш пароля і HMAC логіна.
+"""
+import json
+import os
+from datetime import datetime, timezone
+
+from sqlalchemy import (Boolean, DateTime, ForeignKey, Integer, String, Text, TypeDecorator, create_engine,
+                        inspect, select)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+
+from .security import decrypt, encrypt
+
+
+class EncText(TypeDecorator):
+    """Рядок, який у БД зберігається як шифротекст Fernet."""
+    impl = Text
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return None if value is None else encrypt(str(value))
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        plain = decrypt(value)
+        return self.cast(plain) if plain is not None else self.undecryptable()
+
+    @staticmethod
+    def cast(plain):
+        return plain
+
+    @staticmethod
+    def undecryptable():
+        return "[не вдалося розшифрувати: інший ENCRYPTION_KEY]"
+
+
+class EncJSON(EncText):
+    """Список чи словник, збережений як зашифрований JSON."""
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return None if value is None else encrypt(json.dumps(value, ensure_ascii=False))
+
+    @staticmethod
+    def cast(plain):
+        return json.loads(plain)
+
+    @staticmethod
+    def undecryptable():
+        return []
+
+
+def _database_url() -> str:
+    url = os.getenv("DATABASE_URL", "sqlite:///./chefbot.db")
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
+DATABASE_URL = _database_url()
+engine = create_engine(DATABASE_URL, pool_pre_ping=True,
+                       connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
+SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+
+
+def now_utc():
+    return datetime.now(timezone.utc)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    username_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)  # HMAC логіна для пошуку
+    username: Mapped[str] = mapped_column(EncText)                                   # логін для показу
+    password_hash: Mapped[str] = mapped_column(String(300))                          # scrypt
+    api_key_enc: Mapped[str | None] = mapped_column(Text, nullable=True)             # Gemini-ключ (Fernet)
+    model_id: Mapped[str] = mapped_column(EncText, default="gemini-3.5-flash-lite")
+    default_servings: Mapped[int] = mapped_column(Integer, default=4)               # скільки порцій зазвичай
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class FamilyMember(Base):
+    """Довготривала пам'ять про родину: алергії й вегетаріанство кожного."""
+    __tablename__ = "family"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(EncText)
+    allergies: Mapped[list] = mapped_column(EncJSON, default=list)
+    vegetarian: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    def as_dict(self) -> dict:
+        return {"id": self.id, "name": self.name, "allergies": list(self.allergies or []), "vegetarian": self.vegetarian}
+
+
+class Favorite(Base):
+    __tablename__ = "favorites"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    recipe_key: Mapped[str] = mapped_column(String(16))
+
+
+class OwnRecipe(Base):
+    """Власні рецепти користувача: бачить і знаходить у чаті лише він."""
+    __tablename__ = "own_recipes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    data: Mapped[dict] = mapped_column(EncJSON)  # name, category, time, servings, description, ingredients, amounts, steps…
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+    def as_recipe(self) -> dict:
+        r = dict(self.data or {})
+        r.update(key=f"u{self.id}", own=True)
+        r.setdefault("img", None)
+        return r
+
+
+class ShoppingItem(Base):
+    __tablename__ = "shopping"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(EncText)
+    qty: Mapped[str] = mapped_column(EncText, default="")
+    source: Mapped[str] = mapped_column(EncText, default="")   # для якої страви
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class ChatMessage(Base):
+    __tablename__ = "messages"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(12))                 # user | assistant
+    content: Mapped[str] = mapped_column(EncText)
+    tools: Mapped[str] = mapped_column(EncText, default="")
+    is_fixed: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+USER_TABLES = (ChatMessage, ShoppingItem, OwnRecipe, Favorite, FamilyMember)
+
+
+def split_list(value: str | None) -> list[str]:
+    return [x.strip() for x in (value or "").split(",") if x.strip()]
+
+
+def init_db():
+    insp = inspect(engine)
+    if insp.has_table("users") and "username_hash" not in {c["name"] for c in insp.get_columns("users")}:
+        raise RuntimeError("База створена іншою версією застосунку. Локально видаліть chefbot.db і перезапустіть.")
+    Base.metadata.create_all(engine)
+
+
+def family_of(session, user_id: int) -> list[dict]:
+    rows = session.scalars(select(FamilyMember).where(FamilyMember.user_id == user_id).order_by(FamilyMember.id)).all()
+    return [m.as_dict() for m in rows]
+
+
+def own_recipes_of(session, user_id: int) -> list[dict]:
+    rows = session.scalars(select(OwnRecipe).where(OwnRecipe.user_id == user_id).order_by(OwnRecipe.id)).all()
+    return [r.as_recipe() for r in rows]
+
+
+def favorites_of(session, user_id: int) -> set[str]:
+    return set(session.scalars(select(Favorite.recipe_key).where(Favorite.user_id == user_id)).all())
+
+
+def shopping_of(session, user_id: int) -> list[ShoppingItem]:
+    return list(session.scalars(select(ShoppingItem).where(ShoppingItem.user_id == user_id)
+                                .order_by(ShoppingItem.done, ShoppingItem.id)).all())

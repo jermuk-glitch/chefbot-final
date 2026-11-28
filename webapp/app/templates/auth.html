@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Реєстрація' if mode == 'register' else 'Вхід' }} · ChefBot{% endblock %}
+{% block mainclass %}{% endblock %}
+{% block content %}
+<div class="authwrap">
+  <section class="authhero">
+    <div>
+      <p class="eyebrow">Кулінарний AI-помічник</p>
+      <h1>ChefBot — <em>поруч біля плити</em></h1>
+      <p>Рецепти з перевіреної бази, точні міри й порції, замінники для алергій родини, соуси, вино й напої, список покупок. Модель розуміє — код рахує.</p>
+    </div>
+  </section>
+  <section class="authside">
+    <form method="post" action="/{{ mode }}" class="card form">
+      <p class="eyebrow">{{ 'Новий кабінет' if mode == 'register' else 'Вітаємо знову' }}</p>
+      <h2>{{ 'Створити кабінет' if mode == 'register' else 'Вхід до кабінету' }}</h2>
+      {% if error %}<p class="alert">{{ error }}</p>{% endif %}
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Логін<input name="username" autocomplete="username" required minlength="3" maxlength="40"></label>
+      <label>Пароль<input name="password" type="password" autocomplete="{{ 'new-password' if mode == 'register' else 'current-password' }}" required minlength="{{ 8 if mode == 'register' else 1 }}"></label>
+      <button class="btn">{{ 'Зареєструватися' if mode == 'register' else 'Увійти' }}</button>
+      {% if mode == 'register' %}
+      <p class="muted small">Уже є кабінет? <a href="/login">Увійти</a></p>
+      {% else %}
+      <p class="muted small">Немає кабінету? <a href="/register">Зареєструватися</a></p>
+      {% endif %}
+      <p class="muted small">Після реєстрації ви додасте власний ключ Gemini — безкоштовно в Google AI Studio.</p>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Покупки · ChefBot{% endblock %}
+{% block mainclass %}page narrow{% endblock %}
+{% block content %}
+<p class="eyebrow">Мій кабінет</p><h1>Список <em>покупок</em></h1>
+<section class="card">
+  <form method="post" action="/shopping/add" class="inline" style="margin-bottom:12px">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input name="name" required placeholder="Що купити"><input name="qty" placeholder="Скільки" style="max-width:140px">
+    <button class="btn">Додати</button>
+  </form>
+  {% if items %}
+  <ul class="shop">
+    {% for i in items %}
+    <li class="{{ 'done' if i.done }}">
+      <form method="post" action="/shopping/{{ i.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="tick" title="Куплено">{{ '✓' if i.done }}</button></form>
+      <span class="nm">{{ i.name }}<span class="src">{{ i.source }}</span></span>
+      <span class="q">{{ i.qty }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  <div class="actions" style="margin-top:14px">
+    <form method="post" action="/shopping/clear"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="what" value="done"><button class="btn ghost">Прибрати куплене</button></form>
+    <form method="post" action="/shopping/clear" onsubmit="return confirm('Очистити весь список?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="what" value="all"><button class="link small">очистити все</button></form>
+  </div>
+  {% else %}
+  <p class="muted">Список порожній. Відкрийте рецепт і натисніть «В покупки» — або попросіть ChefBot у чаті. Однакові продукти з різних страв складаються.</p>
+  {% endif %}
+</section>
+{% endblock %}

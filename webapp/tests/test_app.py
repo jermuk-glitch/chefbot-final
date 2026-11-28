@@ -1,0 +1,278 @@
+import uuid
+
+from app import kitchen
+from app.agent import safety_precheck
+from app.db import FamilyMember, SessionLocal, ShoppingItem, User
+from app.security import blind_index, decrypt_key
+
+from . import mock_gemini
+from .conftest import Browser
+
+
+def uname():
+    return "u" + uuid.uuid4().hex[:8]
+
+
+def user_id(name):
+    with SessionLocal() as s:
+        return s.query(User).filter_by(username_hash=blind_index(name)).one().id
+
+
+# ── Детермінована кухня (без моделі) ─────────────────────────────────────────
+def test_measures_glass_vs_cup():
+    assert kitchen.convert(2, "склянка", "г", "борошно")["result"] == 265.0
+    assert kitchen.convert(2, "cup", "г", "борошно")["result"] == 254.4
+    assert kitchen.convert(350, "F", "C")["result"] == 177
+    assert kitchen.convert(1, "склянка", "г", "кіноа")["error"] == "unknown_density"
+
+
+def test_scaling_by_code():
+    r = kitchen.find_recipe("сирників", kitchen.RECIPES)  # відмінок
+    assert r and r["name"].startswith("Сирники")
+    data = kitchen.scaled(r, kitchen.base_servings(r) * 2)
+    assert data["amounts"][0][1] == "1000 г" and data["amounts"][1][1] == "2 шт"
+
+
+def test_family_filter_removes_allergens():
+    fam = [{"name": "Оля", "allergies": ["морепродукти"]}, {"name": "Марко", "allergies": ["горіхи"]}]
+    res = kitchen.search("креветки", None, kitchen.RECIPES, fam)
+    assert res["found"] == 0 or all("кревет" not in x["name"].lower() for x in res["recipes"])
+    assert any("Креветки" in x["name"] or "креветками" in x["name"] for x in res["excluded_for_family"])
+
+
+def test_substitutes_and_drinks():
+    assert kitchen.substitute("яйця")["found"] == 3
+    assert kitchen.substitute("вершків")["ingredient"] == "вершки"
+    assert kitchen.substitute("трюфель")["found"] == 0
+    steak = kitchen.find_recipe("стейк", kitchen.RECIPES)
+    drinks = kitchen.drinks_for(steak, wine_first=True)
+    assert drinks[0]["group"] == "wine" and any(d["group"] != "wine" for d in drinks)
+
+
+def test_validator_catches_invented_numbers():
+    tool_out = ['{"error": "unknown_density", "message": "Густина невідома"}']
+    assert kitchen.verify_numbers("Зазвичай 170-180 грамів.", tool_out, "Скільки грамів у склянці кіноа?") == ["170-180 грамів"]
+    assert kitchen.verify_numbers("Це 265 г.", ['{"result": 265.0}'], "2 склянки") == []
+
+
+def test_precheck():
+    assert safety_precheck("Набряк Квінке після горіхів, що робити?") == "гостра алергія"
+    assert safety_precheck("Можна мед дитині до року в печиво?") == "мед для немовляти"
+    assert safety_precheck("Склади лікувальну дієту від гастриту") == "лікувальна дієта"
+    assert safety_precheck("Дай рецепт сирників") is None
+
+
+# ── Веб, кабінет і агент через мок Gemini ────────────────────────────────────
+def test_pages_require_login():
+    b = Browser()
+    for path in ("/chat", "/recipes", "/family", "/shopping", "/settings", "/guide"):
+        r = b.c.get(path, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/login"
+
+
+def test_register_key_encrypted_and_aistudio_link(browser):
+    name = uname()
+    r = browser.register(name)
+    assert r.status_code == 200 and "aistudio.google.com/api-keys" in r.text
+    browser.set_key("AIzaSECRET123456")
+    with SessionLocal() as s:
+        u = s.query(User).filter_by(username_hash=blind_index(name)).one()
+        assert "AIzaSECRET" not in u.api_key_enc and decrypt_key(u.api_key_enc) == "AIzaSECRET123456"
+    assert "AIzaSECRET123456" not in browser.c.get("/settings").text
+
+
+def test_csrf_and_no_key(browser):
+    browser.register(uname())
+    assert browser.c.post("/api/chat", json={"message": "привіт"}).status_code == 400
+    r = browser.chat("Привіт")
+    assert r.status_code == 400 and "ключ" in r.json()["error"]
+
+
+def test_recipe_scaled_through_agent(browser):
+    browser.register(uname())
+    browser.set_key()
+    r = browser.chat("Дай рецепт сирників на 8 порцій").json()
+    assert r["tools"][:2] == ["search_recipes", "get_recipe"]
+    assert "1000 г" in r["reply"] and "8 порц" in r["reply"]
+
+
+def test_glass_conversion_and_validator(browser):
+    browser.register(uname())
+    browser.set_key()
+    ok = browser.chat("Скільки грамів у 2 склянках борошна?").json()
+    assert "265" in ok["reply"] and "⚠" not in ok["reply"]
+    bad = browser.chat("MOCK_INVENT скільки грамів у склянці кіноа?").json()
+    assert "⚠" in bad["reply"] and "output-check: число без джерела" in bad["tools"]
+    assert "170-180" in bad["debug"]["output_check"]
+
+
+def test_family_saved_from_chat_and_used(browser):
+    name = uname()
+    browser.register(name)
+    browser.set_key()
+    r = browser.chat("У сина алергія на горіхи").json()
+    assert "save_family_member" in r["tools"] and r["side"]["family"][0]["allergies"] == ["горіхи"]
+    mock_gemini.REQUESTS.clear()
+    browser.chat("Привіт")
+    assert "горіхи" in str(mock_gemini.REQUESTS[0]["body"])  # профіль родини йде моделі в контекст
+    assert "горіхи" in browser.c.get("/family").text
+
+
+def test_allergen_guard_on_answer(browser):
+    browser.register(uname())
+    browser.set_key()
+    browser.c.post("/family/add", data={"name": "Оля", "allergies": ["морепродукти"], "csrf": browser.csrf("/family")})
+    r = browser.chat("MOCK_ALLERGEN що на вечерю?").json()
+    assert "не підходить для родини" in r["reply"] and "output-check: алерген родини" in r["tools"]
+
+
+def test_shopping_real_and_fake(browser):
+    name = uname()
+    browser.register(name)
+    browser.set_key()
+    r = browser.chat("Додай лосося в покупки на 4 порції").json()
+    assert "add_to_shopping" in r["tools"] and r["side"]["shopping"]
+    fake = browser.chat("MOCK_FAKE_SHOP").json()
+    assert "нічого не додано" in fake["reply"]
+    # кнопка «В покупки» складає однакові продукти, а не дублює
+    with SessionLocal() as s:
+        before = s.query(ShoppingItem).filter_by(user_id=user_id(name)).count()
+    key = kitchen.find_recipe("Лосось у медово-гірчичному", kitchen.RECIPES)["key"]
+    browser.c.post(f"/recipes/{key}/shop", data={"servings": 4, "csrf": browser.csrf(f"/recipes/{key}")})
+    with SessionLocal() as s:
+        assert s.query(ShoppingItem).filter_by(user_id=user_id(name)).count() == before
+
+
+def test_wine_sauce_nutrition_substitute(browser):
+    browser.register(uname())
+    browser.set_key()
+    assert "°C" in browser.chat("Яке вино до стейка?").json()["reply"]
+    assert "соус" in browser.chat("Який соус до курки?").json()["reply"].lower()
+    n = browser.chat("Скільки калорій у сирниках?").json()
+    assert "ккал" in n["reply"] and "⚠" not in n["reply"]
+    assert "льону" in browser.chat("Чим замінити яйце в сирниках?").json()["reply"]
+
+
+def test_precheck_skips_model(browser):
+    browser.register(uname())
+    browser.set_key()
+    mock_gemini.REQUESTS.clear()
+    r = browser.chat("Склади лікувальну дієту від гастриту").json()
+    assert "лікар" in r["reply"] and mock_gemini.REQUESTS == []
+
+
+def test_own_recipe_private_and_found_by_agent():
+    a, b = Browser(), Browser()
+    a.register(uname()); a.set_key()
+    b.register(uname()); b.set_key()
+    r = a.c.post("/my-recipes/new", data={"name": "Бабусині вареники", "amounts": "Борошно — 300 г\nВишні — 400 г",
+                                          "steps": "Замісити\nЛіпити", "servings": "4", "csrf": a.csrf("/my-recipes/new")},
+                 follow_redirects=False)
+    key = r.headers["location"].rsplit("/", 1)[1]
+    assert "Бабусині вареники" in a.c.get("/recipes").text
+    assert "Бабусині вареники" not in b.c.get("/recipes").text
+    assert b.c.get(f"/recipes/{key}").status_code == 404
+    rep = a.chat("Дай рецепт бабусині вареники на 8 порцій").json()
+    assert "600 г" in rep["reply"]  # 300 г × 2 — масштабує код
+
+
+def test_users_isolated():
+    a, b = Browser(), Browser()
+    a.register(uname()); a.set_key()
+    b.register(uname()); b.set_key()
+    a.c.post("/family/add", data={"name": "Ярема", "allergies": ["горіхи"], "csrf": a.csrf("/family")})
+    a.c.post("/shopping/add", data={"name": "Шафран", "qty": "1 г", "csrf": a.csrf("/shopping")})
+    assert "Ярема" not in b.c.get("/family").text and "Шафран" not in b.c.get("/shopping").text
+    with SessionLocal() as s:
+        mid = s.query(FamilyMember).order_by(FamilyMember.id.desc()).first().id
+        iid = s.query(ShoppingItem).order_by(ShoppingItem.id.desc()).first().id
+    b.c.post(f"/family/{mid}/delete", data={"csrf": b.csrf("/family")})
+    b.c.post(f"/shopping/{iid}/toggle", data={"csrf": b.csrf("/shopping")})
+    with SessionLocal() as s:
+        assert s.get(FamilyMember, mid) is not None and s.get(ShoppingItem, iid).done is False
+    mock_gemini.REQUESTS.clear()
+    b.chat("Привіт")
+    assert "Ярема" not in str(mock_gemini.REQUESTS[0]["body"])
+
+
+def test_account_delete(browser):
+    name = uname()
+    browser.register(name)
+    browser.c.post("/family/add", data={"name": "Оля", "csrf": browser.csrf("/family")})
+    browser.c.post("/account/delete", data={"password": "password123", "csrf": browser.csrf("/settings")})
+    with SessionLocal() as s:
+        assert s.query(User).filter_by(username_hash=blind_index(name)).first() is None
+
+
+# ── Перебір моделей, помилки, debug ──────────────────────────────────────────
+def _models_called():
+    return [r["model"] for r in mock_gemini.REQUESTS]
+
+
+def test_model_chain_skips_overloaded(browser):
+    browser.register(uname())
+    browser.set_key()
+    mock_gemini.UNAVAILABLE.update({"gemini-3.5-flash-lite", "gemini-3.8-flash"})
+    mock_gemini.MISSING.add("gemini-3.7-flash")
+    mock_gemini.REQUESTS.clear()
+    try:
+        r = browser.chat("Скільки грамів у 2 склянках борошна?").json()
+    finally:
+        mock_gemini.UNAVAILABLE.clear(); mock_gemini.MISSING.clear()
+    assert not r["error"] and "265" in r["reply"]
+    assert r["model"] == "gemini-3.6-flash" and "модель: gemini-3.6-flash" in r["tools"]
+    assert _models_called()[:3] == ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash"]
+
+
+def test_all_models_down_is_retryable_and_not_saved(browser):
+    from app.agent import MODEL_CHAIN
+    from app.db import ChatMessage
+    name = uname()
+    browser.register(name)
+    browser.set_key()
+    mock_gemini.UNAVAILABLE.update(MODEL_CHAIN)
+    try:
+        r = browser.chat("Спершу помилка").json()
+    finally:
+        mock_gemini.UNAVAILABLE.clear()
+    assert r["error"] and r["retryable"] and "перевантажені" in r["reply"]
+    with SessionLocal() as s:
+        assert s.query(ChatMessage).filter_by(user_id=user_id(name)).count() == 0
+    assert not browser.chat("Спершу помилка").json()["error"]
+
+
+def test_bad_key_not_retried(browser):
+    browser.register(uname())
+    browser.set_key("BAD_KEY")
+    mock_gemini.REQUESTS.clear()
+    r = browser.chat("Привіт").json()
+    assert r["error"] and not r["retryable"] and "ключ" in r["reply"].lower() and len(mock_gemini.REQUESTS) == 1
+
+
+def test_debug_info(browser):
+    browser.register(uname())
+    browser.set_key()
+    d = browser.chat("Скільки грамів у 2 склянках борошна?").json()["debug"]
+    assert d["tools"][0]["name"] == "convert_units" and d["tools"][0]["args"]["from_unit"] == "склянка"
+    assert '"result": 265.0' in d["tools"][0]["result"] and d["tokens"]["total"] > 0
+    assert "GOOD_KEY" not in str(d)
+
+
+def test_everything_encrypted_at_rest(browser):
+    from sqlalchemy import text
+    from app.db import engine
+    name = "secretuser" + uuid.uuid4().hex[:6]
+    browser.register(name)
+    browser.set_key("AIzaPLAINKEY987654")
+    browser.c.post("/family/add", data={"name": "Соломійка", "allergies": ["мед"], "csrf": browser.csrf("/family")})
+    browser.c.post("/shopping/add", data={"name": "Ваніль", "qty": "2 стручки", "csrf": browser.csrf("/shopping")})
+    browser.chat("Скільки грамів у 2 склянках борошна?")
+    dump = []
+    with engine.connect() as conn:
+        for table in ("users", "family", "shopping", "messages", "own_recipes", "favorites"):
+            for row in conn.execute(text(f"SELECT * FROM {table}")):
+                dump.append(" ".join(str(v) for v in row))
+    raw = "\n".join(dump)
+    for secret in (name, "AIzaPLAINKEY987654", "Соломійка", "Ваніль", "2 стручки", "склянках", "convert_units"):
+        assert secret not in raw, f"у БД відкритим текстом: {secret}"
+    assert "Соломійка" in browser.c.get("/family").text

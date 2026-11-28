@@ -1,0 +1,459 @@
+"""Веб-застосунок ChefBot (FastAPI).
+
+Кожен користувач має власний кабінет: свій Gemini-ключ, родину з алергіями, обране,
+власні рецепти, список покупок і історію чату. Усі запити до БД фільтруються за user_id із сесії.
+"""
+import os
+import re
+import secrets
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+os.environ.setdefault("AGNO_TELEMETRY", "false")
+
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
+from sqlalchemy import delete, select
+from starlette.middleware.sessions import SessionMiddleware
+
+from . import agent as cb_agent
+from . import kitchen
+from .db import (USER_TABLES, ChatMessage, Favorite, FamilyMember, OwnRecipe, SessionLocal, ShoppingItem, User,
+                 family_of, favorites_of, init_db, own_recipes_of, shopping_of, split_list)
+from .security import (APP_SECRET, HAS_ENCRYPTION_KEY, IS_DEV_SECRET, blind_index, decrypt_key, encrypt_key,
+                       hash_password, mask_key, verify_password)
+
+BASE_DIR = Path(__file__).parent
+MAX_MESSAGE_CHARS = 2000
+AISTUDIO_KEYS_URL = "https://aistudio.google.com/api-keys"
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    if os.getenv("RAILWAY_ENVIRONMENT"):
+        if IS_DEV_SECRET:
+            raise RuntimeError("Задайте змінну APP_SECRET у Railway: без неї сесії не захищені.")
+        if not HAS_ENCRYPTION_KEY:
+            raise RuntimeError("Задайте змінну ENCRYPTION_KEY у Railway: нею шифруються всі дані користувачів.")
+    init_db()
+    yield
+
+
+app = FastAPI(title="ChefBot", docs_url=None, redoc_url=None, lifespan=lifespan)
+app.add_middleware(SessionMiddleware, secret_key=APP_SECRET, session_cookie="chefbot_session",
+                   max_age=60 * 60 * 24 * 14, same_site="lax",
+                   https_only=os.getenv("COOKIE_SECURE", "false").lower() == "true")
+app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+templates = Jinja2Templates(directory=BASE_DIR / "templates")
+
+
+# ── Допоміжне ────────────────────────────────────────────────────────────────
+def csrf_token(request: Request) -> str:
+    token = request.session.get("csrf")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        request.session["csrf"] = token
+    return token
+
+
+def check_csrf(request: Request, token: str | None):
+    if not token or not secrets.compare_digest(token, request.session.get("csrf", "")):
+        raise HTTPException(status_code=400, detail="Сесія застаріла. Оновіть сторінку і спробуйте ще раз.")
+
+
+def current_user(request: Request) -> User | None:
+    user_id = request.session.get("user_id")
+    if not user_id:
+        return None
+    with SessionLocal() as s:
+        return s.get(User, user_id)
+
+
+def require_user(request: Request) -> User:
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(status_code=303, headers={"Location": "/login"})
+    return user
+
+
+def render(request: Request, name: str, **ctx):
+    ctx.setdefault("user", current_user(request))
+    ctx["csrf"] = csrf_token(request)
+    return templates.TemplateResponse(request, name, ctx)
+
+
+def redirect(url: str):
+    return RedirectResponse(url, status_code=303)
+
+
+def user_pool(user_id: int) -> tuple[list[dict], list[dict], set[str]]:
+    with SessionLocal() as s:
+        return kitchen.all_recipes(own_recipes_of(s, user_id)), family_of(s, user_id), favorites_of(s, user_id)
+
+
+def card(r: dict, family: list[dict], favs: set[str]) -> dict:
+    return {**r, "conflicts": kitchen.conflicts(r, family), "fav": r["key"] in favs,
+            "allergens": kitchen.recipe_allergens(r)}
+
+
+# ── Вхід ─────────────────────────────────────────────────────────────────────
+@app.get("/", include_in_schema=False)
+def index(request: Request):
+    return redirect("/chat" if current_user(request) else "/login")
+
+
+@app.get("/healthz", include_in_schema=False)
+def healthz():
+    return {"ok": True}
+
+
+@app.get("/register", response_class=HTMLResponse)
+def register_page(request: Request):
+    return render(request, "auth.html", mode="register", error=None)
+
+
+@app.post("/register")
+def register(request: Request, username: str = Form(...), password: str = Form(...), csrf: str = Form(None)):
+    check_csrf(request, csrf)
+    username = username.strip().lower()
+    error = None
+    if not (3 <= len(username) <= 40) or not username.replace("_", "").replace("-", "").replace(".", "").isalnum():
+        error = "Логін: 3–40 символів, літери, цифри, «_», «-», «.»."
+    elif len(password) < 8:
+        error = "Пароль має бути не коротшим за 8 символів."
+    with SessionLocal.begin() as s:
+        if not error and s.scalar(select(User).where(User.username_hash == blind_index(username))):
+            error = "Такий логін уже зайнятий."
+        if error:
+            return render(request, "auth.html", mode="register", error=error)
+        user = User(username=username, username_hash=blind_index(username), password_hash=hash_password(password))
+        s.add(user)
+        s.flush()
+        user_id = user.id
+    request.session.clear()
+    request.session["user_id"] = user_id
+    return redirect("/settings?welcome=1")
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request):
+    return render(request, "auth.html", mode="login", error=None)
+
+
+@app.post("/login")
+def login(request: Request, username: str = Form(...), password: str = Form(...), csrf: str = Form(None)):
+    check_csrf(request, csrf)
+    with SessionLocal() as s:
+        user = s.scalar(select(User).where(User.username_hash == blind_index(username)))
+    if not user or not verify_password(password, user.password_hash):
+        return render(request, "auth.html", mode="login", error="Невірний логін або пароль.")
+    request.session.clear()
+    request.session["user_id"] = user.id
+    return redirect("/chat" if user.api_key_enc else "/settings")
+
+
+@app.post("/logout")
+def logout(request: Request, csrf: str = Form(None)):
+    check_csrf(request, csrf)
+    request.session.clear()
+    return redirect("/login")
+
+
+# ── Чат ──────────────────────────────────────────────────────────────────────
+def side_data(user_id: int) -> dict:
+    with SessionLocal() as s:
+        family = family_of(s, user_id)
+        shop = [{"name": i.name, "qty": i.qty} for i in shopping_of(s, user_id) if not i.done]
+    return {"family": family, "shopping": shop[:12], "shopping_total": len(shop)}
+
+
+@app.get("/chat", response_class=HTMLResponse)
+def chat_page(request: Request, user: User = Depends(require_user)):
+    with SessionLocal() as s:
+        rows = s.scalars(select(ChatMessage).where(ChatMessage.user_id == user.id).order_by(ChatMessage.id)).all()
+    history = [{"role": m.role, "content": m.content, "tools": split_list(m.tools)} for m in rows]
+    return render(request, "chat.html", history=history, has_key=bool(user.api_key_enc), side=side_data(user.id))
+
+
+class ChatIn(BaseModel):
+    message: str
+
+
+@app.post("/api/chat")
+def api_chat(request: Request, body: ChatIn, user: User = Depends(require_user)):
+    check_csrf(request, request.headers.get("X-CSRF-Token"))
+    text = body.message.strip()
+    if not text:
+        return JSONResponse({"error": "Порожнє повідомлення."}, status_code=400)
+    if len(text) > MAX_MESSAGE_CHARS:
+        return JSONResponse({"error": f"Повідомлення задовге (максимум {MAX_MESSAGE_CHARS} символів)."}, status_code=400)
+    api_key = decrypt_key(user.api_key_enc)
+    if not api_key:
+        return JSONResponse({"error": "Спершу додайте свій Gemini API-ключ у «Налаштуваннях»."}, status_code=400)
+
+    reply = cb_agent.answer(user.id, api_key, user.model_id, text)
+    api_failed = reply.fixed and "помилка API" in reply.tools
+    with SessionLocal.begin() as s:
+        if not api_failed:  # помилки API в історію не пишемо — «Спитати ще раз» надішле те саме
+            s.add(ChatMessage(user_id=user.id, role="user", content=text))
+            s.add(ChatMessage(user_id=user.id, role="assistant", content=reply.text,
+                              tools=",".join(reply.tools), is_fixed=reply.fixed))
+    return {"reply": reply.text, "tools": reply.tools, "corrected": reply.corrected, "side": side_data(user.id),
+            "error": api_failed, "retryable": reply.retryable, "model": reply.model, "debug": reply.debug}
+
+
+@app.post("/chat/clear")
+def chat_clear(request: Request, csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    with SessionLocal.begin() as s:
+        s.execute(delete(ChatMessage).where(ChatMessage.user_id == user.id))
+    return redirect("/chat")
+
+
+# ── Рецептурник ──────────────────────────────────────────────────────────────
+@app.get("/recipes", response_class=HTMLResponse)
+def recipes_page(request: Request, user: User = Depends(require_user), q: str = "", cat: str = "", col: str = "",
+                 safe: int = 0, fav: int = 0):
+    pool, family, favs = user_pool(user.id)
+    items = pool
+    if q.strip():
+        keys = {x["key"] for x in kitchen.search(q, None, pool, [], limit=60)["recipes"]}
+        items = [r for r in items if r["key"] in keys]
+    if cat:
+        items = [r for r in items if r.get("category") == cat]
+    if col in kitchen.COLLECTIONS:
+        items = [r for r in items if kitchen.COLLECTIONS[col](r)]
+    if fav:
+        items = [r for r in items if r["key"] in favs]
+    cards = [card(r, family, favs) for r in items]
+    if safe:
+        cards = [c for c in cards if not c["conflicts"]]
+    return render(request, "recipes.html", cards=cards, q=q, cat=cat, col=col, safe=safe, fav=fav,
+                  categories=kitchen.CATEGORIES + (["Мої рецепти"] if any(r.get("own") for r in pool) else []),
+                  collections=list(kitchen.COLLECTIONS), family=family, total=len(pool))
+
+
+@app.get("/recipes/{key}", response_class=HTMLResponse)
+def recipe_page(request: Request, key: str, user: User = Depends(require_user), servings: int = 0, added: int = 0):
+    pool, family, favs = user_pool(user.id)
+    r = next((x for x in pool if x["key"] == key), None)
+    if not r:
+        raise HTTPException(status_code=404, detail="Рецепт не знайдено")
+    n = max(1, min(servings or kitchen.base_servings(r), 40))
+    data = kitchen.scaled(r, n)
+    return render(request, "recipe.html", r=card(r, family, favs), data=data, nut=kitchen.nutrition(r),
+                  drinks=kitchen.drinks_for(r), added=added, family=family)
+
+
+@app.post("/recipes/{key}/favorite")
+def recipe_fav(request: Request, key: str, csrf: str = Form(None), back: str = Form("/recipes"),
+               user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    with SessionLocal.begin() as s:
+        ex = s.scalar(select(Favorite).where(Favorite.user_id == user.id, Favorite.recipe_key == key))
+        if ex:
+            s.delete(ex)
+        else:
+            s.add(Favorite(user_id=user.id, recipe_key=key[:16]))
+    return redirect(back if back.startswith("/") else "/recipes")
+
+
+@app.post("/recipes/{key}/shop")
+def recipe_shop(request: Request, key: str, servings: int = Form(0), csrf: str = Form(None),
+                user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    pool, _, _ = user_pool(user.id)
+    r = next((x for x in pool if x["key"] == key), None)
+    if not r:
+        raise HTTPException(status_code=404)
+    cb_agent.add_recipe_to_shopping(user.id, r, servings or None)
+    return redirect(f"/recipes/{key}?servings={servings or ''}&added=1")
+
+
+@app.get("/my-recipes/new", response_class=HTMLResponse)
+def own_new_page(request: Request, user: User = Depends(require_user), error: str = ""):
+    return render(request, "own_recipe.html", categories=kitchen.CATEGORIES, error=error)
+
+
+def _lines(text: str) -> list[str]:
+    return [x.strip(" -•\t") for x in (text or "").splitlines() if x.strip(" -•\t")]
+
+
+@app.post("/my-recipes/new")
+async def own_new(request: Request, user: User = Depends(require_user)):
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    name = (form.get("name") or "").strip()[:120]
+    amounts = []
+    for line in _lines(form.get("amounts")):
+        m = re.match(r"(.+?)\s*[—–:-]\s*(.+)$", line)
+        amounts.append([m.group(1).strip(), m.group(2).strip()] if m else [line, ""])
+    steps = _lines(form.get("steps"))
+    if not name or not amounts or not steps:
+        return redirect("/my-recipes/new?error=Потрібні назва, інгредієнти й кроки")
+    try:
+        servings = max(1, min(int(form.get("servings") or 4), 40))
+    except ValueError:
+        servings = 4
+    data = {"name": name, "category": "Мої рецепти", "time": (form.get("time") or "").strip()[:30] or "—",
+            "servings": servings, "description": (form.get("description") or "").strip()[:300],
+            "ingredients": [a[0].lower() for a in amounts], "amounts": amounts, "steps": steps,
+            "vegetarian": form.get("vegetarian") == "on", "gluten_free": form.get("gluten_free") == "on",
+            "nuts": form.get("nuts") == "on"}
+    with SessionLocal.begin() as s:
+        rec = OwnRecipe(user_id=user.id, data=data)
+        s.add(rec)
+        s.flush()
+        key = f"u{rec.id}"
+    return redirect(f"/recipes/{key}")
+
+
+@app.post("/my-recipes/{rid}/delete")
+def own_delete(request: Request, rid: int, csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    with SessionLocal.begin() as s:
+        s.execute(delete(OwnRecipe).where(OwnRecipe.id == rid, OwnRecipe.user_id == user.id))
+        s.execute(delete(Favorite).where(Favorite.user_id == user.id, Favorite.recipe_key == f"u{rid}"))
+    return redirect("/recipes?cat=Мої рецепти")
+
+
+# ── Кабінет: родина ──────────────────────────────────────────────────────────
+@app.get("/family", response_class=HTMLResponse)
+def family_page(request: Request, user: User = Depends(require_user), saved: int = 0):
+    pool, family, _ = user_pool(user.id)
+    safe = sum(1 for r in pool if not kitchen.conflicts(r, family))
+    return render(request, "family.html", family=family, allergens=kitchen.ALLERGEN_NAMES, saved=saved,
+                  safe=safe, total=len(pool), servings=user.default_servings)
+
+
+@app.post("/family/add")
+async def family_add(request: Request, user: User = Depends(require_user)):
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    name = (form.get("name") or "").strip()[:40]
+    if name:
+        with SessionLocal.begin() as s:
+            s.add(FamilyMember(user_id=user.id, name=name,
+                               allergies=[a for a in form.getlist("allergies") if a in kitchen.ALLERGENS],
+                               vegetarian=form.get("vegetarian") == "on"))
+    return redirect("/family?saved=1")
+
+
+@app.post("/family/{mid}/update")
+async def family_update(request: Request, mid: int, user: User = Depends(require_user)):
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    with SessionLocal.begin() as s:
+        m = s.scalar(select(FamilyMember).where(FamilyMember.id == mid, FamilyMember.user_id == user.id))
+        if m:
+            m.allergies = [a for a in form.getlist("allergies") if a in kitchen.ALLERGENS]
+            m.vegetarian = form.get("vegetarian") == "on"
+    return redirect("/family?saved=1")
+
+
+@app.post("/family/{mid}/delete")
+def family_delete(request: Request, mid: int, csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    with SessionLocal.begin() as s:
+        s.execute(delete(FamilyMember).where(FamilyMember.id == mid, FamilyMember.user_id == user.id))
+    return redirect("/family")
+
+
+@app.post("/family/servings")
+def family_servings(request: Request, servings: int = Form(4), csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    with SessionLocal.begin() as s:
+        s.get(User, user.id).default_servings = max(1, min(servings, 20))
+    return redirect("/family?saved=1")
+
+
+# ── Покупки ──────────────────────────────────────────────────────────────────
+@app.get("/shopping", response_class=HTMLResponse)
+def shopping_page(request: Request, user: User = Depends(require_user)):
+    with SessionLocal() as s:
+        items = shopping_of(s, user.id)
+    return render(request, "shopping.html", items=items)
+
+
+@app.post("/shopping/add")
+def shopping_add(request: Request, name: str = Form(...), qty: str = Form(""), csrf: str = Form(None),
+                 user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    if name.strip():
+        with SessionLocal.begin() as s:
+            s.add(ShoppingItem(user_id=user.id, name=name.strip()[:80], qty=qty.strip()[:40], source="вручну"))
+    return redirect("/shopping")
+
+
+@app.post("/shopping/{iid}/toggle")
+def shopping_toggle(request: Request, iid: int, csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    with SessionLocal.begin() as s:
+        it = s.scalar(select(ShoppingItem).where(ShoppingItem.id == iid, ShoppingItem.user_id == user.id))
+        if it:
+            it.done = not it.done
+    return redirect("/shopping")
+
+
+@app.post("/shopping/clear")
+def shopping_clear(request: Request, what: str = Form("done"), csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    with SessionLocal.begin() as s:
+        q = delete(ShoppingItem).where(ShoppingItem.user_id == user.id)
+        if what == "done":
+            q = q.where(ShoppingItem.done.is_(True))
+        s.execute(q)
+    return redirect("/shopping")
+
+
+# ── Довідник ─────────────────────────────────────────────────────────────────
+@app.get("/guide", response_class=HTMLResponse)
+def guide_page(request: Request, user: User = Depends(require_user)):
+    return render(request, "guide.html", sauces=kitchen.SAUCES, groups=kitchen.DRINK_GROUPS, drinks=kitchen.DRINKS,
+                  measures=kitchen.MEASURES, oven=kitchen.OVEN, tips=kitchen.TIPS)
+
+
+# ── Налаштування: ключ і модель ──────────────────────────────────────────────
+@app.get("/settings", response_class=HTMLResponse)
+def settings_page(request: Request, user: User = Depends(require_user), welcome: int = 0, saved: int = 0, error: str = ""):
+    return render(request, "settings.html", masked=mask_key(decrypt_key(user.api_key_enc)),
+                  has_key=bool(user.api_key_enc), model_id=user.model_id, models=cb_agent.MODEL_CHAIN,
+                  welcome=welcome, saved=saved, error=error, keys_url=AISTUDIO_KEYS_URL)
+
+
+@app.post("/settings")
+def settings_save(request: Request, api_key: str = Form(""), model_id: str = Form(""), custom_model: str = Form(""),
+                  csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    chosen = (custom_model or model_id or "").strip()
+    with SessionLocal.begin() as s:
+        u = s.get(User, user.id)
+        if api_key.strip():
+            u.api_key_enc = encrypt_key(api_key.strip())
+        if chosen and len(chosen) <= 80 and all(c.isalnum() or c in "-._" for c in chosen):
+            u.model_id = chosen
+    return redirect("/settings?saved=1")
+
+
+@app.post("/settings/delete-key")
+def settings_delete_key(request: Request, csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    with SessionLocal.begin() as s:
+        s.get(User, user.id).api_key_enc = None
+    return redirect("/settings?saved=1")
+
+
+@app.post("/account/delete")
+def account_delete(request: Request, password: str = Form(...), csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    if not verify_password(password, user.password_hash):
+        return redirect("/settings?error=Невірний пароль: акаунт не видалено")
+    with SessionLocal.begin() as s:
+        for model in USER_TABLES:
+            s.execute(delete(model).where(model.user_id == user.id))
+        s.execute(delete(User).where(User.id == user.id))
+    request.session.clear()
+    return redirect("/register")

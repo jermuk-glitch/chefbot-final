@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Мій кабінет · ChefBot{% endblock %}
+{% block content %}
+<p class="eyebrow">Мій кабінет</p><h1>Родина <em>за столом</em></h1>
+{% if saved %}<p class="ok">Збережено.</p>{% endif %}
+<div class="grid2">
+  <section class="card">
+    <h2>Хто їсть</h2>
+    <p class="muted small">Алергії й вегетаріанство кожного — довготривала пам'ять ChefBot. Фільтр у коді прибирає небезпечні страви ще до того, як їх побачить модель.</p>
+    {% for m in family %}
+    <form method="post" action="/family/{{ m.id }}/update" class="member">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="row"><b style="font-family:var(--serif);font-size:1.3rem">{{ m.name }}</b>
+        <button class="link small" formaction="/family/{{ m.id }}/delete" onclick="return confirm('Видалити {{ m.name }}?')">видалити</button></div>
+      <div class="checks">
+        {% for a in allergens %}<label class="check"><input type="checkbox" name="allergies" value="{{ a }}" {{ 'checked' if a in m.allergies }}> {{ a }}</label>{% endfor %}
+        <label class="check"><input type="checkbox" name="vegetarian" {{ 'checked' if m.vegetarian }}> вегетаріанець</label>
+      </div>
+      <div><button class="btn ghost small">Зберегти</button></div>
+    </form>
+    {% else %}
+    <p class="muted">Поки нікого. Додайте членів родини — або просто скажіть у чаті «у сина алергія на горіхи».</p>
+    {% endfor %}
+  </section>
+  <div>
+    <section class="card">
+      <h2>Додати людину</h2>
+      <form method="post" action="/family/add" class="form">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label>Ім'я або роль<input name="name" required maxlength="40" placeholder="Марко, мама, я…"></label>
+        <div class="checks">
+          {% for a in allergens %}<label class="check"><input type="checkbox" name="allergies" value="{{ a }}"> {{ a }}</label>{% endfor %}
+          <label class="check"><input type="checkbox" name="vegetarian"> вегетаріанець</label>
+        </div>
+        <button class="btn">Додати</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Безпечні страви</h2>
+      <p class="stat">{{ safe }} <span>з {{ total }} підходять усій родині</span></p>
+      <a href="/recipes?safe=1" class="small">Показати лише їх →</a>
+    </section>
+    <section class="card">
+      <h2>Порції за замовчуванням</h2>
+      <form method="post" action="/family/servings" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="number" name="servings" min="1" max="20" value="{{ servings }}">
+        <button class="btn ghost">Зберегти</button>
+      </form>
+      <p class="muted small">ChefBot врахує це, коли ви не назвете кількість порцій.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}

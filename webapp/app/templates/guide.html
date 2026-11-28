@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Довідник · ChefBot{% endblock %}
+{% block content %}
+<p class="eyebrow">Довідник</p><h1>Соуси, напої <em>і дрібниці</em></h1>
+<div class="grid2">
+  <section class="card">
+    <h2>Соуси</h2>
+    {% for s in sauces %}
+    <div class="sauce">{% if s.img %}<img src="/static/img/{{ s.img }}" alt="{{ s.name }}">{% else %}<span></span>{% endif %}
+      <div><h3>{{ s.name }}</h3><p class="muted small">до: {{ s.for }} · {{ s.time }}</p>
+        <ul class="ing">{% for a in s.amounts %}<li><span>{{ a[0] }}</span><b>{{ a[1] }}</b></li>{% endfor %}</ul></div></div>
+    {% endfor %}
+  </section>
+  <div>
+    {% for g in groups %}
+    <section class="card">
+      {% if g.img %}<img src="/static/img/{{ g.img }}" alt="{{ g.name }}" style="width:100%;height:170px;object-fit:cover;border-radius:12px;margin-bottom:12px">{% endif %}
+      <h2>{{ g.name }}</h2><p class="muted small">{{ g.note }}</p>
+      <ul class="ing">{% for d in drinks if d.group == g.id %}<li><span>{{ d.name }}<br><span class="muted small">{{ d.note }}</span></span><b>{{ d.temp if d.temp != '—' }}</b></li>{% endfor %}</ul>
+    </section>
+    {% endfor %}
+    <section class="card"><h2>Міри</h2>
+      <table class="t">{% for m in measures %}<tr>{% for c in m %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</table></section>
+    <section class="card"><h2>Духовка</h2>
+      <table class="t">{% for m in oven %}<tr>{% for c in m %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</table></section>
+    <section class="card"><h2>Поради</h2>
+      {% for t in tips %}<p><b>{{ t[0] }}.</b> {{ t[1] }}</p>{% endfor %}</section>
+  </div>
+</div>
+{% endblock %}

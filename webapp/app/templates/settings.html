@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Налаштування · ChefBot{% endblock %}
+{% block mainclass %}page narrow{% endblock %}
+{% block content %}
+<p class="eyebrow">Мій кабінет</p><h1>Налаштування</h1>
+{% if welcome %}<p class="ok">Кабінет створено. Додайте свій Gemini API-ключ — і ChefBot готовий допомагати.</p>{% endif %}
+{% if saved == 1 %}<p class="ok">Збережено.</p>{% endif %}
+{% if error %}<p class="alert">{{ error }}</p>{% endif %}
+
+<form method="post" action="/settings" class="card form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Ваш ключ Gemini</h2>
+  <p class="muted small">Кожен користувач працює зі своїм ключем і своєю безкоштовною квотою.</p>
+  <ol class="small" style="margin:0;padding-left:1.2em">
+    <li>Відкрийте <a href="{{ keys_url }}" target="_blank" rel="noopener">Google AI Studio → API keys</a> і увійдіть своїм Google-акаунтом.</li>
+    <li>Натисніть <b>Create API key</b> і скопіюйте ключ (починається з <code>AIza</code>).</li>
+    <li>Вставте його нижче й натисніть «Зберегти».</li>
+  </ol>
+  <p class="muted small">Ключ зберігається на сервері зашифрованим і використовується лише для ваших запитів; на сторінці видно тільки маску.</p>
+  {% if has_key %}<p>Поточний ключ: <code>{{ masked }}</code></p>{% endif %}
+  <label>{{ 'Новий ключ' if has_key else 'Ключ' }}<input name="api_key" type="password" autocomplete="off" placeholder="AIza…"></label>
+  <h2>Модель</h2>
+  <label>Модель Gemini
+    <select name="model_id">
+      {% for m in models %}<option {{ 'selected' if m == model_id }}>{{ m }}</option>{% endfor %}
+      {% if model_id not in models %}<option selected>{{ model_id }}</option>{% endif %}
+    </select>
+  </label>
+  <label>Або вкажіть іншу назву моделі<input name="custom_model" placeholder="наприклад, gemini-2.5-flash"></label>
+  <p class="muted small">Обрана модель пробується першою. Якщо вона перевантажена (503), вичерпано ліміт (429) або її не знайдено, ChefBot по черзі пробує інші: {{ models | join(' → ') }}.</p>
+  <button class="btn">Зберегти</button>
+</form>
+
+{% if has_key %}
+<form method="post" action="/settings/delete-key" class="card form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Видалити ключ</h2>
+  <p class="muted small">Ключ буде стерто з сервера. Чат не працюватиме, доки не додасте новий; рецептурник і покупки працюють і без ключа.</p>
+  <button class="btn ghost">Видалити ключ</button>
+</form>
+{% endif %}
+
+<form method="post" action="/account/delete" class="card form" onsubmit="return confirm('Видалити кабінет і всі дані назавжди?')">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Видалити кабінет</h2>
+  <p class="muted small">Буде видалено родину, власні рецепти, обране, покупки, історію чату і ключ. Це не можна скасувати.</p>
+  <label>Пароль для підтвердження<input name="password" type="password" required autocomplete="current-password"></label>
+  <button class="btn danger">Видалити кабінет</button>
+</form>
+{% endblock %}
