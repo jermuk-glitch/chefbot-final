@@ -322,7 +322,7 @@ def make_model(model_id: str, api_key: str) -> Gemini:
     return Gemini(id=model_id, api_key=api_key, timeout=60, **params)
 
 
-KEY_RE = re.compile(r"^[A-Za-z0-9_\-]{6,200}$")
+KEY_RE = re.compile(r"^[A-Za-z0-9_.\-]{6,300}$")
 
 
 def verify_key(api_key: str) -> tuple[str, str]:
@@ -332,7 +332,7 @@ def verify_key(api_key: str) -> tuple[str, str]:
     if not key:
         return "invalid", "Вставте ключ."
     if not KEY_RE.match(key):
-        return "invalid", "Схоже, це не ключ Gemini: він має бути одним рядком без пробілів (зазвичай починається з AIza)."
+        return "invalid", "Схоже, це не ключ Gemini: він має бути одним рядком без пробілів (починається з AIza… або AQ.…)."
     base = (GEMINI_BASE_URL or "https://generativelanguage.googleapis.com").rstrip("/")
     try:
         r = httpx.get(f"{base}/v1beta/models", params={"pageSize": 50}, headers={"x-goog-api-key": key}, timeout=15)

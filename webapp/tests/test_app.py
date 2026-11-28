@@ -364,6 +364,7 @@ def test_key_wizard_check_and_save(browser):
     assert verify_key("")[0] == "invalid"
     assert verify_key("not a key")[0] == "invalid"
     assert verify_key(good)[0] == "ok"
+    assert verify_key("AQ.Ab8RN6Lx_example-new-format.key1234")[0] == "ok"  # новий формат ключів AI Studio
     assert verify_key(bad)[0] == "invalid"
     browser.register(uname())
     page = browser.c.get("/settings").text
