@@ -29,6 +29,17 @@ HAS_ENCRYPTION_KEY = bool(_raw_keys)
 if not _raw_keys:
     _raw_keys = [base64.urlsafe_b64encode(hashlib.sha256(("fernet:" + APP_SECRET).encode()).digest()).decode()]
 
+def _as_fernet_key(k: str) -> str:
+    """Готовий ключ Fernet лишається як є; будь-який інший довгий секрет (наприклад, згенерований Render)
+    перетворюється на ключ Fernet через SHA-256."""
+    try:
+        Fernet(k.encode())
+        return k
+    except (ValueError, TypeError):
+        return base64.urlsafe_b64encode(hashlib.sha256(("fernet-key:" + k).encode()).digest()).decode()
+
+
+_raw_keys = [_as_fernet_key(k) for k in _raw_keys]
 _fernet = MultiFernet([Fernet(k.encode()) for k in _raw_keys])
 # Окремий ключ для сліпого індексу, похідний від головного (щоб не використовувати один ключ для двох цілей)
 _index_key = hashlib.sha256(("blind-index:" + _raw_keys[-1]).encode()).digest()

@@ -12,7 +12,7 @@ services:
       - key: APP_SECRET
         generateValue: true        # Render згенерує випадковий рядок сам
       - key: ENCRYPTION_KEY
-        sync: false                # вставте ключ Fernet (команда в README); збережіть його окремо
+        generateValue: true        # Render згенерує сам; скопіюйте його в надійне місце (втрата = втрата даних)
       - key: DATABASE_URL
         sync: false                # рядок підключення з Neon (postgresql://…?sslmode=require)
       - key: COOKIE_SECURE
