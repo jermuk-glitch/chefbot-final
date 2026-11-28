@@ -1,0 +1,21 @@
+# Безкоштовний деплой ChefBot-web на Render (Blueprint).
+# Render: New → Blueprint → цей репозиторій. База даних — безкоштовний Neon Postgres (див. webapp/README.md).
+services:
+  - type: web
+    name: chefbot-web
+    runtime: docker
+    plan: free
+    rootDir: webapp
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_SECRET
+        generateValue: true        # Render згенерує випадковий рядок сам
+      - key: ENCRYPTION_KEY
+        sync: false                # вставте ключ Fernet (команда в README); збережіть його окремо
+      - key: DATABASE_URL
+        sync: false                # рядок підключення з Neon (postgresql://…?sslmode=require)
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: AGNO_TELEMETRY
+        value: "false"

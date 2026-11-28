@@ -34,11 +34,11 @@ AISTUDIO_KEYS_URL = "https://aistudio.google.com/api-keys"
 
 @asynccontextmanager
 async def lifespan(_app):
-    if os.getenv("RAILWAY_ENVIRONMENT"):
+    if os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RENDER"):  # на хостингу без секретів не стартуємо
         if IS_DEV_SECRET:
-            raise RuntimeError("Задайте змінну APP_SECRET у Railway: без неї сесії не захищені.")
+            raise RuntimeError("Задайте змінну APP_SECRET на хостингу: без неї сесії не захищені.")
         if not HAS_ENCRYPTION_KEY:
-            raise RuntimeError("Задайте змінну ENCRYPTION_KEY у Railway: нею шифруються всі дані користувачів.")
+            raise RuntimeError("Задайте змінну ENCRYPTION_KEY на хостингу: нею шифруються всі дані користувачів.")
     init_db()
     yield
 

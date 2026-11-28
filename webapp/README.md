@@ -65,7 +65,25 @@ pytest
 Пароль — лише scrypt-хеш, логін для пошуку — HMAC (сліпий індекс). Ключ шифрування — змінна `ENCRYPTION_KEY`:
 **втратите ключ — втратите дані користувачів.** Ротація: `ENCRYPTION_KEY=новий,старий`.
 
-## Деплой на Railway
+## Безкоштовний деплой: Render + Neon (рекомендовано)
+
+Для користувачів ChefBot безкоштовний: кожен вставляє свій безкоштовний ключ Gemini. Для власника теж — $0 на місяць:
+
+| Що | Де | Безкоштовно | Обмеження |
+|---|---|---|---|
+| Сервер | [Render](https://render.com) Free | 750 год/міс | засинає після 15 хв без відвідувачів; перше відкриття ≈ 1 хв |
+| База даних | [Neon](https://neon.tech) Free | назавжди | 0,5 ГБ (для рецептів і профілів — з великим запасом) |
+| Модель | ключ кожного користувача з [Google AI Studio](https://aistudio.google.com/api-keys) | безкоштовний рівень | денні ліміти на кожен ключ |
+
+1. **Neon:** зареєструйтеся (можна через GitHub) → **Create project** (регіон Frankfurt) → скопіюйте **Connection string** (`postgresql://…?sslmode=require`).
+2. **Ключ шифрування:** `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` — або попросіть ChefBot/Claude згенерувати. Збережіть його в менеджері паролів.
+3. **Render:** увійдіть через GitHub → **New → Blueprint** → репозиторій `chefbot-final` (Render прочитає `render.yaml`).
+4. Render попросить два значення: `DATABASE_URL` — рядок з Neon, `ENCRYPTION_KEY` — ключ з кроку 2. `APP_SECRET` Render згенерує сам.
+5. **Apply** → за 3–5 хвилин з'явиться адреса `https://chefbot-web.onrender.com` (або подібна) — це посилання для всіх.
+
+Безкоштовна база Render видаляється через 30 днів, тому база — на Neon.
+
+## Деплой на Railway (платно від $5/міс, без засинання)
 
 ### Варіант А — з GitHub (без командного рядка)
 1. [railway.com](https://railway.com) → **New Project → Deploy from GitHub repo** → `chefbot-final`.
