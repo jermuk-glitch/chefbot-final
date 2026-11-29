@@ -25,7 +25,7 @@ h1 em, h2 em { color: var(--gold); font-style: italic; }
 
 /* Верхня панель */
 .topbar { display: flex; align-items: center; gap: 22px; padding: 12px 28px; background: #12100E; color: #EFE8DC;
-  border-bottom: 1px solid #3A332A; flex-wrap: wrap; position: sticky; top: 0; z-index: 20; }
+  border-bottom: 1px solid #3A332A; flex-wrap: wrap; position: relative; z-index: 20; }
 .brand { font: 600 1.7rem/1 var(--serif); color: #F4EDE1; text-decoration: none; letter-spacing: .02em; }
 .brand span { color: #C9A84C; font-style: italic; }
 .topbar nav { display: flex; gap: 2px; flex-wrap: wrap; }
