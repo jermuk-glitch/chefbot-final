@@ -150,7 +150,7 @@
     $("chatform").scrollIntoView({ behavior: "smooth", block: "center" });
   });
   document.addEventListener("click", (e) => {
-    const a = e.target.closest("[data-open]"); if (!a) return;
+    const a = e.target.closest("[data-open]"); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
     const i = byKey[a.dataset.open]; if (i === undefined) return;
     e.preventDefault(); select(i); $("hrec").scrollIntoView({ behavior: "smooth", block: "start" });
   });

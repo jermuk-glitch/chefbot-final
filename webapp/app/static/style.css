@@ -572,3 +572,7 @@ details.debug:not([open]) { padding-top: 14px; padding-bottom: 14px; }
 /* панель «Як ChefBot знайшов відповідь» — під сіткою, тому липкий список страв її не перекриває */
 .home3-foot { max-width: 1440px; margin: -10px auto 0; padding: 0 24px 32px; }
 @media (max-width: 900px) { .home3-foot { padding: 0 14px 24px; margin-top: 0; } }
+
+/* назви страв у відповідях чату — посилання на рецепт */
+.msg .dish-link { color: var(--gold-ink); font-weight: 600; text-decoration: underline; text-decoration-color: rgba(176,141,87,.55); text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; }
+.msg .dish-link:hover { text-decoration-color: var(--gold-ink); }

@@ -47,10 +47,46 @@
     return html;
   }
 
+  // Назви страв у відповідях — посилання: клік відкриває рецепт у картці на головній
+  let dishRe = null, dishByName = {};
+  function dishes() {
+    if (dishRe !== null) return dishRe;
+    let book = [];
+    try { book = JSON.parse((document.getElementById("book-data") || {}).textContent || "[]"); } catch (e) { book = []; }
+    book.forEach((r) => { if (r && r.name && r.key) dishByName[r.name.toLowerCase()] = r.key; });
+    const names = Object.keys(dishByName).sort((a, b) => b.length - a.length)
+      .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    dishRe = names.length ? new RegExp("(" + names.join("|") + ")", "giu") : false;
+    return dishRe;
+  }
+  function linkDishes(root) {
+    const re = dishes(); if (!re) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (n.parentElement.closest("a, code") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      const text = node.nodeValue; re.lastIndex = 0;
+      if (!re.test(text)) continue;
+      re.lastIndex = 0;
+      const frag = document.createDocumentFragment(); let last = 0, m;
+      while ((m = re.exec(text))) {
+        const before = text[m.index - 1], after = text[m.index + m[0].length];
+        if ((before && /[\p{L}]/u.test(before)) || (after && /[\p{L}]/u.test(after))) continue;  // лише ціле слово
+        const key = dishByName[m[0].toLowerCase()]; if (!key) continue;
+        frag.append(text.slice(last, m.index));
+        const a = document.createElement("a");
+        a.href = "/recipes/" + key; a.dataset.open = key; a.className = "dish-link"; a.title = "Відкрити рецепт";
+        a.textContent = m[0]; frag.append(a); last = m.index + m[0].length;
+      }
+      if (last === 0) continue;
+      frag.append(text.slice(last)); node.replaceWith(frag);
+    }
+  }
+
   function addMessage(role, content, tools, pending, retryText) {
     const el = document.createElement("div");
     el.className = "msg " + role + (pending ? " pending" : "");
-    if (role === "assistant" && !pending) el.innerHTML = md(content);
+    if (role === "assistant" && !pending) { el.innerHTML = md(content); linkDishes(el); }
     else el.textContent = content;
     if (tools && tools.length) {
       const t = document.createElement("div");
