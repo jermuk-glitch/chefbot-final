@@ -59,6 +59,7 @@
     <h3>Приготування</h3>
     <ol class="sc-steps" id="sc-steps"></ol>
     <p id="sc-drinks" class="small muted"></p>
+    <div id="sc-table" class="sc-table"></div>
     {% if user %}
     <div class="sc-actions">
       <form method="post" id="sc-shop"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="servings" id="sc-shop-n"><button class="btn gold">🛒 В покупки</button></form>
@@ -115,6 +116,12 @@ document.addEventListener('DOMContentLoaded', () => {
     $('sc-diets').textContent = r.diets.length ? `Підходить для дієт: ${r.diets.join(', ')}` : '';
     const ol = $('sc-steps'); ol.textContent = '';
     r.steps.forEach(t => { const li = document.createElement('li'); li.textContent = t; ol.append(li); });
+    const tb = $('sc-table'); tb.textContent = '';
+    if (r.table) { const h = document.createElement('h3'); h.textContent = `Як накрити стіл · ${r.table.style}`; tb.append(h);
+      [['Скатертина', 'скатертина'], ['Посуд', 'посуд'], ['Келихи', 'келихи'], ['Декор', 'декор']].forEach(([l, k]) => {
+        const p = document.createElement('p'); p.className = 'small'; const b = document.createElement('b'); b.textContent = l + ': ';
+        p.append(b, document.createTextNode(r.table[k])); tb.append(p); });
+      const tip = document.createElement('p'); tip.className = 'small muted'; tip.textContent = '💡 ' + r.table['порада']; tb.append(tip); }
     $('sc-drinks').textContent = r.drinks && r.drinks.length ? `До страви пасує: ${r.drinks.join(', ')}` : '';
     if ($('sc-shop')) { $('sc-shop').action = `/recipes/${r.key}/shop`; $('sc-fav').action = `/recipes/${r.key}/favorite`;
       $('sc-fav-back').value = `/help#${r.key}`; $('sc-open').href = `/recipes/${r.key}`; }

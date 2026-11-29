@@ -9,6 +9,26 @@
     <p>Що готуємо {{ moment }}? Підберу страву з того, що є вдома, перерахую порції й міри та знайду заміну — з урахуванням вашої родини.</p>
   </div>
 </section>
+<div class="pickwrap">
+  <form class="ch-pickbox" id="pickbox" action="/recipes" method="get">
+    <p class="ch-lbl">Допоможу обрати</p>
+    <div class="pk-g" data-g="time"><span>Час</span>
+      <button type="button" class="pk" data-v="до 20 хвилин" data-col="До 20 хвилин">до 20 хв</button>
+      <button type="button" class="pk" data-v="до 45 хвилин">до 45 хв</button>
+      <button type="button" class="pk" data-v="без поспіху">не поспішаю</button></div>
+    <div class="pk-g" data-g="who"><span>Для кого</span>
+      <button type="button" class="pk" data-v="для себе">для себе</button>
+      <button type="button" class="pk" data-v="на двох">на двох</button>
+      <button type="button" class="pk" data-v="для всієї родини">для родини</button></div>
+    <div class="pk-g" data-g="mood"><span>Настрій</span>
+      <button type="button" class="pk" data-v="щось легке" data-col="Легке">легке</button>
+      <button type="button" class="pk" data-v="щось ситне">ситне</button>
+      <button type="button" class="pk" data-v="святкове" data-col="Родинне свято">святкове</button>
+      <button type="button" class="pk" data-v="десерт" data-cat="Десерт">солодке</button></div>
+    <input type="hidden" name="col" id="pk-col"><input type="hidden" name="cat" id="pk-cat">
+    <button class="btn gold pk-go" id="pk-go">Підібрати страву →</button>
+  </form>
+</div>
 <div class="chatlayout">
   <section class="chat card">
     <p class="eyebrow">Запитати ChefBot</p>
@@ -19,12 +39,13 @@
     <div id="messages" class="messages" aria-live="polite">{% if not history %}
       <div class="msg assistant welcome"><p>{{ hello }}! Я ChefBot — ваш помічник біля плити.</p>
       <p>Розкажіть, що є в холодильнику, скільки у вас часу або для кого готуєте, — запропоную страву з перевіреної бази, перерахую порції й міри та підкажу, чим замінити продукт, якого немає.</p>
-      {% if picks %}<p class="muted small">Або почніть з однієї з сьогоднішніх страв: {% for p in picks %}<a href="/recipes/{{ p.key }}">{{ p.name }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}</div>
+      {% if picks %}<p class="muted small">Сьогодні радимо {{ moment }}: {% for p in picks %}<a href="/recipes/{{ p.key }}">{{ p.name }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}</div>
     {% endif %}</div>
     <div id="examples" class="examples">
       <button type="button" class="chip">Що приготувати на недільний сніданок для всієї родини?</button>
       <button type="button" class="chip">Дай рецепт сирників на 8 порцій</button>
       <button type="button" class="chip">Яке вино до стейка?</button>
+      <button type="button" class="chip">В якому стилі накрити стіл до вечері при свічках?</button>
       <button type="button" class="chip">Скільки грамів у 2 склянках борошна?</button>
       <button type="button" class="chip">Чим замінити яйце в сирниках?</button>
       <button type="button" class="chip">У сина алергія на горіхи — запам'ятай</button>
@@ -63,6 +84,31 @@
 </div>
 {% endblock %}
 {% block scripts %}
+<script>
+(() => {
+  const box = document.getElementById('pickbox'); if (!box) return;
+  const sel = {};
+  box.querySelectorAll('.pk').forEach(b => b.addEventListener('click', () => {
+    const g = b.closest('.pk-g').dataset.g, on = sel[g] === b;
+    box.querySelectorAll(`[data-g="${g}"] .pk`).forEach(x => x.classList.remove('on'));
+    if (on) delete sel[g]; else { sel[g] = b; b.classList.add('on'); }
+  }));
+  box.addEventListener('submit', e => {
+    const input = document.getElementById('input'), form = document.getElementById('chatform');
+    const parts = ['time', 'who', 'mood'].filter(g => sel[g]).map(g => sel[g].dataset.v);
+    if (input && !input.disabled) {
+      e.preventDefault();
+      input.value = parts.length ? `Що приготувати ${parts.join(', ')}? Запропонуй 3 страви з бази.` : `Що приготувати {{ moment }}? Запропонуй 3 страви з бази.`;
+      form.requestSubmit(); form.scrollIntoView({behavior: 'smooth', block: 'start'});
+      return;
+    }
+    const pick = ['mood', 'time'].map(g => sel[g]).find(b => b && (b.dataset.col || b.dataset.cat));
+    document.getElementById('pk-col').value = pick && pick.dataset.col || '';
+    document.getElementById('pk-cat').value = pick && pick.dataset.cat || '';
+    box.querySelectorAll('input[type=hidden]').forEach(i => { if (!i.value) i.disabled = true; });
+  });
+})();
+</script>
 <script id="history" type="application/json">{{ history | tojson }}</script>
 <script id="sidedata" type="application/json">{{ side | tojson }}</script>
 <script>window.CSRF = {{ csrf | tojson }};</script>

@@ -434,3 +434,11 @@ def test_chat_hero_with_picks(browser):
     html = browser.c.get("/chat").text
     assert "chathero" in html and "у кожній страві" in html
     assert 'class="ch-pick"' not in html and "welcome" in html
+
+
+def test_table_style():
+    from app import kitchen
+    salmon = next(r for r in kitchen.RECIPES if "лосос" in r["name"].lower())
+    assert kitchen.table_style(salmon)["style"] == "Тиха розкіш"
+    assert kitchen.table_style(None, "сніданок")["style"] == "Ранкова легкість"
+    assert kitchen.table_style(None, "")["style"] == "Родинна класика"

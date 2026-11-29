@@ -205,7 +205,9 @@ def chat_mood(user: User) -> dict:
     rnd = random.Random(f"{user.id}-{datetime.now(ZoneInfo('Europe/Kyiv')).date()}-{h // 3}")
     picks = rnd.sample(pick, min(3, len(pick)))
     return {"hello": hello, "hello_name": name, "moment": moment,
-            "picks": [{"key": r["key"], "name": r["name"], "img": r["img"], "time": r.get("time", "")} for r in picks]}
+            "picks": [{"key": r["key"], "name": r["name"], "img": r["img"], "time": r.get("time", ""),
+                       "kcal": (kitchen.nutrition(r) or {}).get("kcal")} for r in picks],
+            "moods": list(kitchen.COLLECTIONS)}
 
 
 class ChatIn(BaseModel):
@@ -278,7 +280,7 @@ def recipe_page(request: Request, key: str, user: User = Depends(require_user), 
     n = max(1, min(servings or kitchen.base_servings(r), 40))
     data = kitchen.scaled(r, n)
     subs = {a[0]: kitchen.ingredient_subs(a[0]) for a in (data.get("amounts") or [])}
-    return render(request, "recipe.html", r=card(r, family, favs, profile), data=data, nut=kitchen.nutrition(r), subs=subs,
+    return render(request, "recipe.html", r=card(r, family, favs, profile), data=data, nut=kitchen.nutrition(r), subs=subs, table=kitchen.table_style(r),
                   drinks=kitchen.drinks_for(r), added=added, family=family)
 
 
@@ -503,7 +505,7 @@ def help_page(request: Request):
             "subs": {j: sb for j, a in enumerate(am) if (sb := kitchen.ingredient_subs(a[0]))},
             "allergens": kitchen.recipe_allergens(r), "diets": kitchen.fits_diets(r),
             "kcal": n and {"kcal": n["kcal"], "p": n["protein_g"], "f": n["fat_g"], "c": n["carbs_g"]},
-            "steps": r.get("steps", []),
+            "steps": r.get("steps", []), "table": kitchen.table_style(r),
             "drinks": [d.get("name") for d in (kitchen.drinks_for(r) or [])[:3] if isinstance(d, dict)],
         })
     cats = sorted({x["cat"] for x in showcase if x["cat"]})
@@ -514,7 +516,7 @@ def help_page(request: Request):
 @app.get("/guide", response_class=HTMLResponse)
 def guide_page(request: Request, user: User = Depends(require_user)):
     return render(request, "guide.html", sauces=kitchen.SAUCES, groups=kitchen.DRINK_GROUPS, drinks=kitchen.DRINKS,
-                  measures=kitchen.MEASURES, oven=kitchen.OVEN, tips=kitchen.TIPS)
+                  measures=kitchen.MEASURES, oven=kitchen.OVEN, tips=kitchen.TIPS, tables=kitchen.TABLE_STYLES)
 
 
 # ── Налаштування: ключ і модель ──────────────────────────────────────────────

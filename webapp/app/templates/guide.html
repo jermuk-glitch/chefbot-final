@@ -23,6 +23,11 @@
       <table class="t">{% for m in measures %}<tr>{% for c in m %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</table></section>
     <section class="card"><h2>Духовка</h2>
       <table class="t">{% for m in oven %}<tr>{% for c in m %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</table></section>
+    <section class="card"><h2>Сервірування: в якому стилі накрити стіл</h2>
+      {% for name, t in tables.items() %}<div class="tbl-card"><h3>{{ name }}</h3><p class="muted small">Коли: {{ t["коли"] }}</p>
+      <dl class="tbl-style"><dt>Скатертина</dt><dd>{{ t["скатертина"] }}</dd><dt>Посуд</dt><dd>{{ t["посуд"] }}</dd>
+      <dt>Келихи</dt><dd>{{ t["келихи"] }}</dd><dt>Декор</dt><dd>{{ t["декор"] }}</dd></dl>
+      <p class="small">💡 {{ t["порада"] }}</p></div>{% endfor %}</section>
     <section class="card"><h2>Поради</h2>
       {% for t in tips %}<p><b>{{ t[0] }}.</b> {{ t[1] }}</p>{% endfor %}</section>
   </div>

@@ -45,6 +45,11 @@
     <ol class="steps">{% for s in data.steps %}<li>{{ s }}</li>{% endfor %}</ol>
     <p class="eyebrow" style="margin-top:18px">До столу</p>
     <ul class="ing">{% for d in drinks %}<li><span>{{ d.name }}<br><span class="muted small">{{ d.note }}</span></span><b>{{ d.temp if d.temp != '—' }}</b></li>{% endfor %}</ul>
+    {% if table %}<p class="eyebrow" style="margin-top:18px">Як накрити стіл · {{ table["style"] }}</p>
+    <dl class="tbl-style">
+      <dt>Скатертина</dt><dd>{{ table["скатертина"] }}</dd><dt>Посуд</dt><dd>{{ table["посуд"] }}</dd>
+      <dt>Келихи</dt><dd>{{ table["келихи"] }}</dd><dt>Декор</dt><dd>{{ table["декор"] }}</dd>
+    </dl><p class="small muted">💡 {{ table["порада"] }}</p>{% endif %}
   </section>
 </div>
 {% endblock %}

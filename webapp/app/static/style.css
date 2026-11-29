@@ -298,13 +298,13 @@ a.dish { color: var(--gold-ink, #8a6a1f); text-decoration: underline; text-decor
 @media (max-width: 640px) { .sc-cols { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; } .colchip { flex: none; padding: 7px 13px; } }
 
 /* Чат: атмосферна обкладинка, як у першій версії */
-.chathero { position: relative; display: grid; grid-template-columns: minmax(0, 640px); gap: 28px; align-items: end;
-  padding: 72px max(24px, calc((100vw - 1232px) / 2)) 80px; color: #F4EDE1;
+.chathero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 36px; align-items: center;
+  padding: 36px max(24px, calc((100vw - 1232px) / 2)) 56px; color: #F4EDE1;
   background: linear-gradient(90deg, rgba(10,8,6,.88) 0%, rgba(10,8,6,.55) 55%, rgba(10,8,6,.25) 100%), #0d0b09 url(/static/img/cover.jpg) center 40%/cover;
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent 100%); margin-bottom: -40px; }
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent 100%); margin-bottom: 0; min-height: 300px; }
 .chathero .eyebrow { color: #D9BC7E; }
-.chathero h1 { font-size: clamp(2.4rem, 4.6vw, 3.6rem); color: #F7F0E3; margin: .1em 0 .25em; line-height: 1.05; }
+.chathero h1 { font-size: clamp(2rem, 3.6vw, 2.9rem); color: #F7F0E3; margin: .1em 0 .25em; line-height: 1.05; }
 .chathero h1 em { color: #C9A84C; }
 .chathero .ch-text p:last-child { color: #E2D7C5; max-width: 520px; margin: 0; }
 .ch-lbl { font: 600 .7rem var(--sans); letter-spacing: .18em; text-transform: uppercase; color: #D9BC7E; margin: 0 0 10px; }
@@ -315,10 +315,36 @@ a.dish { color: var(--gold-ink, #8a6a1f); text-decoration: underline; text-decor
 .ch-pick:hover .ph { transform: scale(1.04); }
 .ch-pick b { font: 600 .92rem/1.25 var(--serif); }
 .ch-pick small { color: #CDBFA8; font-size: .78rem; }
-.chathero + .chatlayout { position: relative; }
+.chathero + .pickwrap { z-index: 1; }
 @media (max-width: 900px) {
-  .chathero { grid-template-columns: 1fr; padding: 32px 18px 52px; gap: 18px; margin-bottom: -28px; }
+  .chathero { grid-template-columns: 1fr; padding: 32px 18px 52px; gap: 18px; min-height: 240px; }
   .ch-row { gap: 10px; }
   .ch-pick b { font-size: .82rem; }
 }
 .msg.welcome { max-width: 640px; background: linear-gradient(135deg, rgba(201,168,76,.10), transparent 60%), var(--bg); }
+
+.pickwrap { position: relative; max-width: 1280px; margin: 4px auto 0; padding: 0 24px; }
+.ch-pickbox { background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 18px; padding: 16px 22px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; margin: 0; }
+.ch-pickbox .ch-lbl { margin: 0; color: var(--gold-ink); flex-basis: 100%; }
+.pk-g { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pk-g > span { font-size: .8rem; color: var(--muted); margin-right: 4px; }
+.pk { font: inherit; font-size: .82rem; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; cursor: pointer; }
+.pk:hover { border-color: var(--gold); }
+.pk.on { background: var(--gold); border-color: var(--gold); color: #fff; }
+.pk-go { margin-left: auto; padding: 8px 20px; }
+.chathero ~ .chatlayout { padding-top: 18px; }
+@media (max-width: 900px) { .pickwrap { padding: 0 14px; } .ch-pickbox { padding: 14px; } .pk-g > span { width: 100%; } .pk-go { margin-left: 0; } }
+
+@media (max-width: 900px) { .chathero { padding: 24px 18px 48px; } }
+
+/* Сервірування */
+.tbl-style { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 6px 0 8px; font-size: .9rem; }
+.tbl-style dt { color: var(--gold-ink); font-weight: 600; }
+.tbl-style dd { margin: 0; }
+.tbl-card { padding: 12px 0; border-bottom: 1px dashed var(--line); }
+.tbl-card:last-child { border-bottom: 0; }
+.tbl-card h3 { margin: 0 0 2px; }
+.sc-table h3 { margin-top: 14px; }
+.sc-table p { margin: 2px 0; }
+@media (max-width: 640px) { .tbl-style { grid-template-columns: 1fr; } .tbl-style dd { margin-bottom: 6px; } }

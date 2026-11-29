@@ -152,6 +152,18 @@ def make_tools(user_id: int) -> list:
             return _dump({"error": "Страви немає в базі. Уточни страву через search_recipes."})
         return _dump({"dish": r["name"], "drinks": kitchen.drinks_for(r, wine_first)})
 
+    def table_setting(dish: str = "", mood: str = "") -> str:
+        """Порада, в якому стилі оформити стіл: скатертина, посуд, келихи, декор і одна практична порада.
+        Для страви з бази або за настроєм («вечеря при свічках», «сніданок», «родинне свято», «чаювання»).
+
+        Args:
+            dish: назва страви з бази (необов'язково).
+            mood: привід чи настрій (необов'язково).
+        """
+        _, pool, _ = _context(user_id)
+        r = kitchen.find_recipe(dish, pool) if dish else None
+        return _dump(kitchen.table_style(r, mood or dish))
+
     def get_nutrition(dish: str) -> str:
         """Калорійність і БЖВ на одну порцію страви з бази — оцінка кодом за таблицею продуктів.
         Не рахуй калорії сам. Завжди кажи, що це оцінка.
@@ -246,7 +258,7 @@ def make_tools(user_id: int) -> list:
             keys = favorites_of(s, user_id)
         return _dump({"favorites": [{"name": r["name"], "time": r.get("time")} for r in pool if r["key"] in keys]})
 
-    return [search_recipes, get_recipe, convert_units, find_substitute, get_sauce, pair_drinks,
+    return [search_recipes, get_recipe, convert_units, find_substitute, get_sauce, pair_drinks, table_setting,
             get_nutrition, add_to_shopping, save_family_member, save_preferences, add_favorite, list_favorites]
 
 
@@ -283,7 +295,7 @@ INSTRUCTIONS = [
     "Будь-які міри, грами, градуси — лише через convert_units. «Склянка» (250 мл) і «cup» (240 мл) — різні міри, передавай одиницю дослівно.",
     "Якщо інструмент повернув «невідомо» чи помилку — скажи це і порадь, що робити (наприклад, зважити). НЕ додавай власних цифр «зазвичай…».",
     "Замінники — лише з find_substitute, з пропорцією і впливом; не пропонуй варіант, який не підходить до цієї страви.",
-    "Калорії — лише з get_nutrition і завжди зі словом «оцінка». Соуси — get_sauce. Напої — pair_drinks (до вина — wine_first=true), завжди з безалкогольним варіантом.",
+    "Калорії — лише з get_nutrition і завжди зі словом «оцінка». Соуси — get_sauce. Напої — pair_drinks (до вина — wine_first=true), завжди з безалкогольним варіантом. Стиль столу й сервірування — table_setting.",
     "Покупки — add_to_shopping. Не кажи «додала», якщо інструмент не повернув items_added > 0.",
     "Постійні алергії чи вегетаріанство членів родини зберігай через save_family_member. Профіль родини нижче — враховуй його завжди.",
     "Особистий профіль користувача (дієти, що не любить, рівень, час) — нижче. search_recipes уже відсіює страви, що не відповідають дієтам, і перелічує їх у excluded_for_family. Постійні дієти й «не люблю» зберігай через save_preferences; разову дієту передавай у diets пошуку.",
