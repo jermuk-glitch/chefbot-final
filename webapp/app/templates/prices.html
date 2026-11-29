@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Ціни поруч · ChefBot{% endblock %}
+{% block mainclass %}page{% endblock %}
+{% block content %}
+<p class="eyebrow">Мій кабінет · покупки</p><h1>Де <em>купити</em></h1>
+<p class="muted lead-s">Продукти зі списку покупок — ціни й наявність у найближчих супермаркетах, де дешевше і де є все одразу.</p>
+
+<section class="card pr-where">
+  <form method="post" action="/prices" id="prform">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="lat" id="pr-lat"><input type="hidden" name="lng" id="pr-lng">
+    <div class="pr-row">
+      <button type="button" class="btn" id="pr-geo">📍 Визначити, де я</button>
+      <span class="muted small">або</span>
+      <select name="city" id="pr-city" aria-label="Місто">
+        <option value="">оберіть місто</option>
+        {% for k, c in cities.items() %}<option value="{{ k }}" {{ 'selected' if loc and loc.city == k }}>{{ c[0] }}</option>{% endfor %}
+      </select>
+      <button class="btn ghost" id="pr-go">Перевірити ціни</button>
+    </div>
+    <label class="remember small"><input type="checkbox" name="remember" value="1" {{ 'checked' if loc }}> Запам'ятати місце — далі перевіряти в один клік (зберігаємо лише район, з точністю до ~1 км)</label>
+    <p class="muted small pr-meta">
+      {% if loc %}Місце: <b>{{ loc.label }}</b>. {% endif %}
+      У списку: <b>{{ items_count }}</b> {{ 'продукт' if items_count == 1 else 'продукти' if 2 <= items_count % 10 <= 4 and not 12 <= items_count % 100 <= 14 else 'продуктів' }}{% if items_count == 0 %} — <a href="/shopping">додайте їх</a>{% endif %}.
+      {% if checked %}Остання перевірка: {{ checked.replace('T', ' ')[:16] }} UTC.{% endif %}
+    </p>
+  </form>
+  <p class="pr-loading" id="pr-loading" hidden>Збираю ціни в магазинах поруч… це займає кілька секунд.</p>
+  {% if error %}<p class="err">{{ error }}</p>{% endif %}
+</section>
+
+{% if result %}
+{% set S = result.stores %}
+<section class="pr-stores">
+  {% for st in S %}
+  <article class="card pr-store {{ 'best' if st.id == result.best }}">
+    {% if st.id == result.best %}<span class="pr-badge">★ Найвигідніше для списку</span>{% endif %}
+    <h3>{{ st.chain_name }}</h3>
+    <p class="muted small">{{ st.address }} · {{ st.km }} км{% if st.hours.get('from') %} · {{ st.hours.from }}–{{ st.hours.to }}{% endif %}</p>
+    <p class="pr-sum"><b>{{ st.found }} з {{ result.rows|length }}</b> <span class="muted small">продуктів є в наявності</span></p>
+    <p class="small">найнижча ціна тут: <b>{{ st.cheapest_count }}</b></p>
+    <p class="muted small">сума цінників: {{ '%.2f'|format(st.total) }} ₴</p>
+  </article>
+  {% endfor %}
+</section>
+
+<section class="card pr-table-wrap">
+  <table class="pr-table">
+    <thead><tr><th>Продукт</th>{% for st in S %}<th>{{ st.chain_name }}<span>{{ st.km }} км</span></th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for r in result.rows %}
+      <tr>
+        <th scope="row">{{ r.name }}{% if r.qty %}<span>{{ r.qty }}</span>{% endif %}</th>
+        {% for st in S %}{% set o = r.offers.get(st.id) %}
+        <td class="{{ 'cheap' if r.best == st.id }} {{ 'out' if o and not o.in_stock }}" data-store="{{ st.chain_name }}">
+          {% if o %}
+            {% if o.url %}<a href="{{ o.url }}" target="_blank" rel="noopener" title="{{ o.title }}">{% endif %}
+            <b>{{ '%.2f'|format(o.price) }} ₴</b>{% if o.unit %}<small>/{{ o.unit }}</small>{% endif %}
+            {% if o.url %}</a>{% endif %}
+            {% if not o.in_stock %}<em>немає в наявності</em>{% endif %}
+            {% if o.old_price %}<s>{{ '%.2f'|format(o.old_price) }}</s> <em class="sale">акція</em>{% endif %}
+            {% if o.delta %}<em class="{{ 'up' if o.delta > 0 else 'down' }}">{{ '▲' if o.delta > 0 else '▼' }} {{ '%.2f'|format(o.delta|abs) }}</em>{% endif %}
+            <span class="pr-title">{{ o.title }}</span>
+          {% else %}<span class="muted">—</span>{% endif %}
+        </td>{% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+<p class="muted small pr-note">Ціни й наявність — з онлайн-каталогів магазинів (платформа zakaz.ua), на момент перевірки; у залі можуть трохи відрізнятися. ▲▼ — зміна від минулої перевірки. «Сума цінників» — просто сума показаних цін (частина з них за кг), а не точна вартість покупки. Для кожного продукту показано найвідповідніший товар у наявності — назва під ціною, клік відкриває його в магазині. АТБ, Сільпо й Фора онлайн-цін для порівняння поки не відкривають.</p>
+{% endif %}
+
+<script>
+(function(){
+  var f=document.getElementById('prform'), g=document.getElementById('pr-geo'), lat=document.getElementById('pr-lat'), lng=document.getElementById('pr-lng'), city=document.getElementById('pr-city'), ld=document.getElementById('pr-loading');
+  f.addEventListener('submit', function(){ ld.hidden=false; });
+  city.addEventListener('change', function(){ lat.value=''; lng.value=''; });
+  g.addEventListener('click', function(){
+    if(!navigator.geolocation){ g.textContent='Геолокація недоступна — оберіть місто'; return; }
+    g.disabled=true; g.textContent='Визначаю…';
+    navigator.geolocation.getCurrentPosition(function(p){
+      lat.value=p.coords.latitude.toFixed(3); lng.value=p.coords.longitude.toFixed(3); city.value='';
+      ld.hidden=false; f.submit();
+    }, function(){ g.disabled=false; g.textContent='📍 Спробувати ще раз'; ld.hidden=false; ld.textContent='Не вдалося визначити місце (доступ до геолокації вимкнено?). Оберіть місто зі списку.'; },
+    {enableHighAccuracy:false, timeout:10000, maximumAge:600000});
+  });
+})();
+</script>
+{% endblock %}

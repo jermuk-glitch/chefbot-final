@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import time
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote
@@ -22,7 +23,7 @@ from sqlalchemy import delete, func, select
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import agent as cb_agent
-from . import importer, kitchen
+from . import importer, prices, kitchen
 from .db import (USER_TABLES, ChatMessage, Favorite, FamilyMember, OwnRecipe, SessionLocal, ShoppingItem, User,
                  family_of, favorites_of, get_or_create_profile, init_db, menu_of, own_recipes_of, prefs_of, profile_of, save_menu,
                  update_prefs,
@@ -85,7 +86,7 @@ SESSION_DAYS = 180
 SHORT_SESSION = 12 * 3600
 # Сторінки, на які повертаємо людину після повторного входу.
 RESUME_PATHS = ("/chat", "/recipes", "/my-recipes", "/menu", "/favorites", "/cabinet", "/family", "/shopping",
-                "/guide", "/settings", "/help")
+                "/guide", "/settings", "/help", "/prices")
 
 app = FastAPI(title="ChefBot", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=APP_SECRET, session_cookie="chefbot_session",
@@ -729,6 +730,63 @@ def menu_clear(request: Request, csrf: str = Form(None), user: User = Depends(re
 
 
 # ── Покупки ──────────────────────────────────────────────────────────────────
+def _price_location(request_lat, request_lng, city, saved: dict) -> dict | None:
+    """Звідки рахувати відстань: свіжі координати з браузера → обране місто → збережене раніше."""
+    try:
+        lat, lng = float(request_lat), float(request_lng)
+        if -90 <= lat <= 90 and -180 <= lng <= 180:
+            return {"lat": round(lat, 2), "lng": round(lng, 2), "label": "поруч зі мною"}
+    except (TypeError, ValueError):
+        pass
+    if city in prices.CITIES:
+        name, lat, lng = prices.CITIES[city]
+        return {"lat": lat, "lng": lng, "label": name, "city": city}
+    return saved.get("loc")
+
+
+@app.get("/prices", response_class=HTMLResponse)
+def prices_page(request: Request, user: User = Depends(require_user)):
+    with SessionLocal() as s:
+        pr = prefs_of(s, user.id)
+        n = len([i for i in shopping_of(s, user.id) if not i.done])
+    return render(request, "prices.html", loc=pr.get("loc"), cities=prices.CITIES, result=None, error=None,
+                  checked=pr.get("price_at"), items_count=n)
+
+
+@app.post("/prices", response_class=HTMLResponse)
+def prices_check(request: Request, lat: str = Form(""), lng: str = Form(""), city: str = Form(""),
+                 remember: str = Form(None), csrf: str = Form(None), user: User = Depends(require_user)):
+    """Ціни й наявність продуктів зі списку покупок у найближчих магазинах + що змінилося з минулої перевірки."""
+    check_csrf(request, csrf)
+    with SessionLocal() as s:
+        pr = prefs_of(s, user.id)
+        items = [{"name": i.name, "qty": i.qty} for i in shopping_of(s, user.id) if not i.done]
+    loc = _price_location(lat, lng, city, pr)
+    ctx = dict(loc=loc, cities=prices.CITIES, items_count=len(items), checked=pr.get("price_at"))
+    if not loc:
+        return render(request, "prices.html", result=None, error="Дозвольте визначити місце або оберіть місто.", **ctx)
+    if not items:
+        return render(request, "prices.html", result=None, error="Список покупок порожній — спершу додайте продукти.", **ctx)
+    try:
+        result = prices.compare(items, loc["lat"], loc["lng"])
+    except Exception as e:  # каталог недоступний — кажемо чесно, нічого не вигадуємо
+        print(f"[ChefBot] prices: {type(e).__name__}: {e}")
+        return render(request, "prices.html", result=None,
+                      error="Каталоги магазинів зараз не відповідають. Спробуйте за кілька хвилин.", **ctx)
+    if not result["stores"]:
+        return render(request, "prices.html", result=None, error=f"У радіусі {prices.MAX_KM} км немає магазинів, "
+                      "що публікують ціни онлайн. Оберіть найближче велике місто.", **ctx)
+    prices.with_changes(result, pr.get("price_snap"))
+    stamp = datetime.now(timezone.utc).isoformat(timespec="minutes")
+    with SessionLocal.begin() as s:
+        update_prefs(s, user.id, price_snap=prices.snapshot(result), price_at=stamp,
+                     loc=loc if remember or pr.get("loc") else None)
+    ctx["checked"] = stamp
+    if remember or pr.get("loc"):
+        ctx["loc"] = loc
+    return render(request, "prices.html", result=result, error=None, **ctx)
+
+
 @app.get("/shopping", response_class=HTMLResponse)
 def shopping_page(request: Request, user: User = Depends(require_user)):
     with SessionLocal() as s:

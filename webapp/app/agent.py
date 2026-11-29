@@ -23,7 +23,7 @@ from sqlalchemy import select
 
 from . import kitchen
 from .db import (ChatMessage, Favorite, FamilyMember, SessionLocal, ShoppingItem, User, family_of, favorites_of,
-                 get_or_create_profile, menu_of, own_recipes_of, profile_of, save_menu)
+                 get_or_create_profile, menu_of, own_recipes_of, prefs_of, profile_of, save_menu, shopping_of)
 
 HISTORY_MESSAGES = 12
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
@@ -189,6 +189,41 @@ def make_tools(user_id: int) -> list:
         return _dump({"меню": days, "порцій": plan.get("servings"), "сторінка": "/menu",
                       "примітка": "Усі страви безпечні для родини; замінити страву чи додати все в покупки — на сторінці «Меню тижня»."})
 
+    def store_prices(product: str = "") -> str:
+        """Ціни й наявність у найближчих супермаркетах (NOVUS, METRO, Auchan, Таврія В, ЕКО-маркет та ін.)
+        для одного продукту або для всього списку покупок. Місце людини — збережене на сторінці «Де купити» (/prices).
+
+        Args:
+            product: назва продукту («вершки 33%»); порожньо — увесь список покупок.
+        Returns:
+            JSON: магазини з відстанню, ціни (₴) і наявність, де найдешевше; або підказку відкрити /prices.
+        """
+        from . import prices as _pr
+        with SessionLocal() as s:
+            pr = prefs_of(s, user_id)
+            items = ([{"name": product, "qty": ""}] if product.strip() else
+                     [{"name": i.name, "qty": i.qty} for i in shopping_of(s, user_id) if not i.done])
+        loc = pr.get("loc")
+        if not loc:
+            return _dump({"потрібно": "місце не збережено", "сторінка": "/prices",
+                          "примітка": "Попроси людину відкрити «Де купити» (/prices), визначити місце й позначити «Запам'ятати місце»."})
+        if not items:
+            return _dump({"примітка": "Список покупок порожній."})
+        try:
+            res = _pr.compare(items, loc["lat"], loc["lng"])
+        except Exception:
+            return _dump({"помилка": "Каталоги магазинів зараз не відповідають. Спробуй пізніше."})
+        names = {st["id"]: f'{st["chain_name"]} ({st["address"]}, {st["km"]} км)' for st in res["stores"]}
+        rows = []
+        for r in res["rows"][:12]:
+            offers = [{"магазин": names[sid], "ціна": o["price"], "за": o["unit"], "товар": o["title"],
+                       "є": o["in_stock"]} for sid, o in r["offers"].items() if o]
+            rows.append({"продукт": r["name"], "найдешевше": names.get(r["best"]), "пропозиції": offers})
+        return _dump({"місце": loc.get("label"), "продукти": rows,
+                      "вигідніше_все_разом": names.get(res["best"]),
+                      "разом_по_магазинах": {names[st["id"]]: {"сума": st["total"], "знайдено": st["found"]} for st in res["stores"]},
+                      "сторінка": "/prices", "примітка": "Ціни з онлайн-каталогів на момент запиту; у залі можуть відрізнятися."})
+
     def get_nutrition(dish: str) -> str:
         """Калорійність і БЖВ на одну порцію страви з бази — оцінка кодом за таблицею продуктів.
         Не рахуй калорії сам. Завжди кажи, що це оцінка.
@@ -284,7 +319,7 @@ def make_tools(user_id: int) -> list:
         return _dump({"favorites": [{"name": r["name"], "time": r.get("time")} for r in pool if r["key"] in keys]})
 
     return [search_recipes, get_recipe, convert_units, find_substitute, get_sauce, pair_drinks, table_setting,
-            plan_week_menu, get_nutrition, add_to_shopping, save_family_member, save_preferences, add_favorite, list_favorites]
+            plan_week_menu, store_prices, get_nutrition, add_to_shopping, save_family_member, save_preferences, add_favorite, list_favorites]
 
 
 def add_recipe_to_shopping(user_id: int, r: dict, servings: int | None = None) -> dict:
@@ -320,7 +355,7 @@ INSTRUCTIONS = [
     "Будь-які міри, грами, градуси — лише через convert_units. «Склянка» (250 мл) і «cup» (240 мл) — різні міри, передавай одиницю дослівно.",
     "Якщо інструмент повернув «невідомо» чи помилку — скажи це і порадь, що робити (наприклад, зважити). НЕ додавай власних цифр «зазвичай…».",
     "Замінники — лише з find_substitute, з пропорцією і впливом; не пропонуй варіант, який не підходить до цієї страви.",
-    "Калорії — лише з get_nutrition і завжди зі словом «оцінка». Соуси — get_sauce. Напої — pair_drinks (до вина — wine_first=true), завжди з безалкогольним варіантом. Стиль столу й сервірування — table_setting. Меню на тиждень — plan_week_menu (назви страв бери лише з його результату).",
+    "Калорії — лише з get_nutrition і завжди зі словом «оцінка». Соуси — get_sauce. Напої — pair_drinks (до вина — wine_first=true), завжди з безалкогольним варіантом. Стиль столу й сервірування — table_setting. Меню на тиждень — plan_week_menu (назви страв бери лише з його результату). Де купити, ціни й наявність у магазинах поруч — store_prices (ціни лише з його результату, ніколи не вигадуй).",
     "Покупки — add_to_shopping. Не кажи «додала», якщо інструмент не повернув items_added > 0.",
     "Постійні алергії чи вегетаріанство членів родини зберігай через save_family_member. Профіль родини нижче — враховуй його завжди.",
     "Особистий профіль користувача (дієти, що не любить, рівень, час) — нижче. search_recipes уже відсіює страви, що не відповідають дієтам, і перелічує їх у excluded_for_family. Постійні дієти й «не люблю» зберігай через save_preferences; разову дієту передавай у diets пошуку.",

@@ -1,4 +1,6 @@
 import re
+
+import pytest
 import uuid
 
 from app import kitchen
@@ -537,7 +539,7 @@ def test_chat_plans_week_menu(browser):
 def test_agent_has_menu_tool():
     from app.agent import make_tools
     names = [t.__name__ for t in make_tools(1)]
-    assert "plan_week_menu" in names and len(names) == 14
+    assert "plan_week_menu" in names and "store_prices" in names and len(names) == 15
 
 
 # ── Імпорт рецепта за посиланням ─────────────────────────────────────────────
@@ -653,3 +655,74 @@ def test_favorite_and_shop_json_without_reload(browser):
     # без JS — як і раніше, перенаправлення назад
     r = browser.c.post("/recipes/r101/favorite", data={"csrf": token, "back": "/recipes/r101"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/recipes/r101"
+
+
+# ── Ціни в магазинах поруч (каталог zakaz.ua підмінено — тести без мережі) ─────
+FAKE_STORES = [
+    {"id": "1", "name": "NOVUS Львів", "retail_chain": "novus", "is_active": True,
+     "address": {"city": "Львів", "street": "Зелена", "building": "1", "coords": {"lat": 49.814, "lng": 24.062}}},
+    {"id": "2", "name": "Auchan Львів", "retail_chain": "auchan", "is_active": True,
+     "address": {"city": "Львів", "street": "Стрийська", "building": "30", "coords": {"lat": 49.774, "lng": 24.009}}},
+    {"id": "3", "name": "WineTime Львів", "retail_chain": "winetime", "is_active": True,
+     "address": {"city": "Львів", "street": "Чорновола", "coords": {"lat": 49.85, "lng": 24.02}}},
+    {"id": "4", "name": "NOVUS Київ", "retail_chain": "novus", "is_active": True,
+     "address": {"city": "Київ", "street": "Шухевича", "coords": {"lat": 50.49, "lng": 30.55}}},
+]
+FAKE_PRICES = {("1", "цибуля"): 1699, ("2", "цибуля"): 1490, ("1", "молоко"): 7499, ("2", "молоко"): 0}
+
+
+def _fake_get(path, params=None):
+    if path == "/stores/":
+        return FAKE_STORES
+    sid = path.split("/")[2]
+    q = params["q"]
+    price = FAKE_PRICES.get((sid, q.split()[0]))
+    if price is None:
+        return {"results": []}
+    return {"results": [{"title": q.capitalize() + " тест", "price": price or 5000, "unit": "kg", "in_stock": bool(price),
+                         "web_url": f"https://novus.zakaz.ua/uk/products/{q}/", "discount": {"status": False}}]}
+
+
+@pytest.fixture
+def fake_catalog(monkeypatch):
+    from app import prices
+    prices._cache.clear()
+    monkeypatch.setattr(prices, "_get", _fake_get)
+    yield prices
+    prices._cache.clear()
+
+
+def test_prices_nearest_skips_far_and_non_grocery(fake_catalog):
+    near = fake_catalog.nearest(49.84, 24.03)
+    assert [s["chain"] for s in near] == ["novus", "auchan"]           # WineTime і київський NOVUS відкинуто
+    assert fake_catalog.clean_query("Цибуля (начинка)") == "цибуля"
+    assert fake_catalog.clean_query("Сіль, білий перець") == "сіль"
+
+
+def test_prices_page_compares_and_monitors(browser, fake_catalog):
+    browser.register(uname())
+    tok = browser.csrf("/shopping")
+    for n in ("Цибуля", "Молоко 2,5%", "Шафран"):
+        browser.c.post("/shopping/add", data={"csrf": tok, "name": n, "qty": "1"})
+    assert "Визначити, де я" in browser.c.get("/prices").text
+    r = browser.c.post("/prices", data={"csrf": tok, "city": "lviv", "remember": "1"})
+    t = r.text
+    assert "Найвигідніше для списку" in t and "14.90 ₴" in t and "немає в наявності" in t
+    FAKE_PRICES[("2", "цибуля")] = 1390                                  # подешевшало
+    fake_catalog._cache.clear()
+    t2 = browser.c.post("/prices", data={"csrf": tok}).text             # місце збережене — без міста
+    assert "▼ 1.00" in t2 and "Місце: <b>Львів</b>" in t2
+    FAKE_PRICES[("2", "цибуля")] = 1490
+
+
+def test_prices_errors_are_honest(browser, fake_catalog, monkeypatch):
+    browser.register(uname())
+    tok = browser.csrf("/shopping")
+    assert "оберіть місто" in browser.c.post("/prices", data={"csrf": tok}).text
+    assert "Список покупок порожній" in browser.c.post("/prices", data={"csrf": tok, "city": "lviv"}).text
+    browser.c.post("/shopping/add", data={"csrf": tok, "name": "Цибуля", "qty": "1"})
+    def boom(*a, **k):
+        raise RuntimeError("down")
+    monkeypatch.setattr(fake_catalog, "_get", boom)
+    fake_catalog._cache.clear()
+    assert "не відповідають" in browser.c.post("/prices", data={"csrf": tok, "city": "lviv"}).text
