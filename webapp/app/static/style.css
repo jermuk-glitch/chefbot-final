@@ -621,3 +621,7 @@ details.debug:not([open]) { padding-top: 14px; padding-bottom: 14px; }
 .form .pwtoggle .slash { display: none; }
 .form .pwtoggle.on .slash { display: inline; }
 .form .pwtoggle.on { color: var(--accent, #b08d57); }
+
+/* підзаголовок на сторінках входу й реєстрації — курсивом і дрібніше, як на головній */
+.authhero p.auth-lead { font-family: var(--serif); font-style: italic; font-size: 1.05rem; line-height: 1.55; letter-spacing: .01em; max-width: 470px; color: #DCD0BC; }
+@media (max-width: 900px) { .authhero p.auth-lead { font-size: .95rem; } }
