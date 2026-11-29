@@ -1,6 +1,6 @@
 # ChefBot — кулінарний AI-асистент
 
-**▶ Працює онлайн:** https://chefbot-web.onrender.com — зареєструйтесь, створіть свій безкоштовний ключ Gemini у «Налаштуваннях» і користуйтесь. (Безкоштовний сервер «засинає» без відвідувачів — перше відкриття може тривати до хвилини.)
+**▶ Працює онлайн:** https://chefbot-web.onrender.com — зареєструйтесь і питайте: 30 безкоштовних запитів на день, а з власним безкоштовним ключем Gemini (у «Налаштуваннях») — без ліміту. (Безкоштовний сервер «засинає» без відвідувачів — перше відкриття може тривати до хвилини.)
 
 Фінальний проєкт курсу з AI-застосунків · **Команіч Надія Миколаївна**
 
@@ -16,8 +16,10 @@ ChefBot допомагає вдома біля плити: знаходить р
 
 | Що | Де |
 |---|---|
+| **Веб-ChefBot (основний продукт)** | [chefbot-web.onrender.com](https://chefbot-web.onrender.com) · «Як користуватися» без входу: [/help](https://chefbot-web.onrender.com/help) |
+| Інструкція користувача | [claude.ai/artifact/9jiJEaxfsmdqNxXMnjXgz8](https://claude.ai/artifact/9jiJEaxfsmdqNxXMnjXgz8) |
 | Ноутбук (Colab) | [Final_Komanich_ChefBot.ipynb](https://colab.research.google.com/drive/1uCtRfBXa78VRb9Gx939Abd2KPnJ_-UNm) |
-| Презентація | [claude.ai/artifact/1mq3xPMbVJhdC6zeLvFcvy](https://claude.ai/artifact/1mq3xPMbVJhdC6zeLvFcvy) · PDF у `presentation/` |
+| Презентація | [claude.ai/artifact/1mq3xPMbVJhdC6zeLvFcvy](https://claude.ai/artifact/1mq3xPMbVJhdC6zeLvFcvy) — актуальна версія (у `presentation/` — PDF попередньої версії) |
 | Відеопрезентація | `presentation/ChefBot_video.mp4` — 1:39, Full HD: слайди й робота застосунку з підписами |
 | Демо (веб-ChefBot) | [claude.ai/artifact/G55pdsjBEi92KtutRKNqar](https://claude.ai/artifact/G55pdsjBEi92KtutRKNqar) |
 | Веб-ChefBot для всіх (GitHub Pages) | [jermuk-glitch.github.io/chefbot-final](https://jermuk-glitch.github.io/chefbot-final/) — без входу й ключів; чат працює кодом: пошук, міри, замінники, вино й напої, соуси, калорії, покупки. Той самий файл — `docs/index.html` |
