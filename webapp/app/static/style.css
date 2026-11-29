@@ -212,3 +212,12 @@ a.who { text-decoration: none; }
 .kw-row input { flex: 1 1 220px; min-width: 0; font-family: ui-monospace, monospace; }
 #kw-status { margin: 10px 0 0; }
 #kw-status.ok, #kw-status.alert { padding: 8px 12px; }
+
+/* help page */
+.help-toc { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 14px 18px; margin: 18px 0; }
+.help-toc a { white-space: nowrap; }
+#start, #key, #cabinet, #chat, #book, #safety, #faq { scroll-margin-top: 80px; margin-bottom: 18px; }
+.table-wrap { overflow-x: auto; }
+.help-table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: .95rem; }
+.help-table th, .help-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.help-table th { font-weight: 600; }

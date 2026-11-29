@@ -464,6 +464,12 @@ def shopping_clear(request: Request, what: str = Form("done"), csrf: str = Form(
     return redirect("/shopping")
 
 
+# ── Інструкція (доступна й без входу) ───────────────────────────────────────
+@app.get("/help", response_class=HTMLResponse)
+def help_page(request: Request):
+    return render(request, "help.html", total=len(kitchen.RECIPES))
+
+
 # ── Довідник ─────────────────────────────────────────────────────────────────
 @app.get("/guide", response_class=HTMLResponse)
 def guide_page(request: Request, user: User = Depends(require_user)):

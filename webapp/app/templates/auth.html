@@ -21,8 +21,10 @@
       <button class="btn">{{ 'Зареєструватися' if mode == 'register' else 'Увійти' }}</button>
       {% if mode == 'register' %}
       <p class="muted small">Уже є кабінет? <a href="/login">Увійти</a></p>
+      <p class="muted small"><a href="/help">Як користуватися ChefBot →</a></p>
       {% else %}
       <p class="muted small">Немає кабінету? <a href="/register">Зареєструватися</a></p>
+      <p class="muted small"><a href="/help">Як користуватися ChefBot →</a></p>
       {% endif %}
       <p class="muted small">Після реєстрації ви додасте власний ключ Gemini — безкоштовно в Google AI Studio.</p>
     </form>

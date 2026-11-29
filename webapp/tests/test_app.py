@@ -405,3 +405,9 @@ def test_second_batch_recipes():
     assert "пескетаріанська" not in kitchen.fits_diets(by["r62"]) # курячі стегна — м'ясо
     assert "веганська" in kitchen.fits_diets(by["r76"])           # рулетики з баклажанів
     assert kitchen.search("лагман", [], kitchen.RECIPES, [], limit=2)["recipes"][0]["key"] == "r50"
+
+
+def test_help_page_public(browser):
+    r = browser.c.get("/help")
+    assert r.status_code == 200 and "Як користуватися" in r.text and "Ключ Gemini" in r.text
+    assert 'href="/help"' in browser.c.get("/login").text
