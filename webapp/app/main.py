@@ -205,8 +205,14 @@ def chat_mood(user: User) -> dict:
     rnd = random.Random(f"{user.id}-{datetime.now(ZoneInfo('Europe/Kyiv')).date()}-{h // 3}")
     picks = rnd.sample(pick, min(3, len(pick)))
     book = [recipe_view(r, family, profile, favs) for r in pool]
+    now = datetime.now(ZoneInfo("Europe/Kyiv"))
+    tips = [{"t": t[0], "x": t[1]} for t in (kitchen.TIPS + kitchen.TIPS_MORE)]
+    tip_start = now.timetuple().tm_yday % len(tips)
+    season = {"month": kitchen.MONTHS_UA[now.month - 1], "list": kitchen.SEASONAL[now.month]}
+    oven = kitchen.OVEN[:4]
     return {"hello": hello, "hello_name": name, "moment": moment, "book": book,
             "cats": sorted({b["cat"] for b in book if b["cat"]}), "family_n": len(family),
+            "tips": tips, "tip_start": tip_start, "season": season, "oven": oven,
             "conv": {"vol": kitchen.VOLUME_ML, "mass": kitchen.MASS_G, "dens": kitchen.DENSITY},
             "picks": [{"key": r["key"], "name": r["name"], "img": r["img"], "time": r.get("time", ""),
                        "kcal": (kitchen.nutrition(r) or {}).get("kcal")} for r in picks],

@@ -35,8 +35,23 @@
     </div>
     <p class="hl-count"><span id="hl-n"></span> <a class="btn gold sm" href="/my-recipes/new">+ Додати рецепт</a></p>
     <div class="hl-rows" id="hl-rows"></div>
-  </aside>
+    </aside>
 
+  <div class="h-center">
+  <section class="card h-tips" aria-label="Кулінарні поради">
+    <div class="ht-main">
+      <p class="eyebrow">Кулінарна порада</p>
+      <h3 id="ht-t"></h3>
+      <p id="ht-x"></p>
+      <div class="ht-nav"><button type="button" id="ht-prev" aria-label="Попередня порада">←</button><span id="ht-i"></span><button type="button" id="ht-next" aria-label="Наступна порада">Ще порада →</button></div>
+    </div>
+    <div class="ht-side">
+      <p class="eyebrow">Сезонне в {{ season.month }}</p>
+      <p class="ht-season">{% for x in season.list %}<a href="#" data-q="{{ x }}">{{ x }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>
+      <p class="eyebrow" style="margin-top:12px">Духовка</p>
+      <ul class="ht-oven">{% for o in oven %}<li><b>{{ o[1] }}</b> {{ o[3] }}</li>{% endfor %}</ul>
+    </div>
+  </section>
   <article class="card h-rec" id="hrec" aria-live="polite">
     <div class="hr-ph" id="hr-ph"></div>
     <div class="hr-body">
@@ -60,6 +75,7 @@
       <div id="hr-table" class="sc-table"></div>
     </div>
   </article>
+  </div>
 
   <div class="h-right">
   <section class="chat card h-chat">
@@ -91,6 +107,10 @@
       <textarea id="input" rows="2" maxlength="2000" placeholder="Напишіть, що хочете приготувати…" {{ 'disabled' if not has_key }}></textarea>
       <button class="btn" id="send" {{ 'disabled' if not has_key }}>Надіслати</button>
     </form>
+    <form method="post" action="/chat/clear" class="hc-clear" onsubmit="return confirm('Видалити всю історію чату?')">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="link small">Очистити історію чату</button>
+    </form>
   </section>
     <section class="card conv" aria-label="Перерахунок мір">
       <h3>Перерахунок мір</h3>
@@ -101,22 +121,6 @@
       <select id="cv-t" aria-label="В одиницю"></select>
       <p class="conv-res" id="cv-r"></p>
     </section>
-    <aside class="side card">
-    <p class="eyebrow">Мій кабінет</p>
-    <h3>Профіль</h3>
-    <div id="profilebox"></div>
-    <a href="/cabinet" class="small">Дієти й уподобання →</a>
-    <h3 style="margin-top:18px">Родина</h3>
-    <div id="familybox"></div>
-    <a href="/family" class="small">Алергії й порції →</a>
-    <h3 style="margin-top:18px">Покупки</h3>
-    <div id="shopbox"></div>
-    <a href="/shopping" class="small">Увесь список →</a>
-    <form method="post" action="/chat/clear" style="margin-top:18px" onsubmit="return confirm('Видалити всю історію чату?')">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="link small">Очистити історію чату</button>
-    </form>
-  </aside>
   </div>
   <section class="debug card" id="debug" aria-live="polite">
     <div class="debug-head"><h3>Debug</h3><span class="muted small" id="debug-title">надішліть повідомлення</span></div>
@@ -126,8 +130,9 @@
   </section>
 </div>
 <script type="application/json" id="book-data">{{ book | tojson }}</script>
+<script type="application/json" id="tips-data">{{ tips | tojson }}</script>
 <script type="application/json" id="conv-data">{{ conv | tojson }}</script>
-<script>window.HOME = {familyN: {{ family_n }}, moment: {{ moment | tojson }}, firstKey: {{ (picks[0].key if picks else '') | tojson }}};</script>
+<script>window.HOME = {familyN: {{ family_n }}, moment: {{ moment | tojson }}, firstKey: {{ (picks[0].key if picks else '') | tojson }}, tipStart: {{ tip_start }}};</script>
 {% endblock %}
 {% block scripts %}
 <script src="/static/home.js"></script>

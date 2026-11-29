@@ -171,6 +171,20 @@
   ["cv-a", "cv-f", "cv-i", "cv-t"].forEach((id) => $(id).addEventListener("input", conv));
   conv();
 
+  // ── кулінарні поради ──
+  const TIPS = JSON.parse(($("tips-data") || {}).textContent || "[]");
+  let ti = (H.tipStart || 0) % (TIPS.length || 1);
+  const drawTip = () => { if (!TIPS.length) return; $("ht-t").textContent = TIPS[ti].t; $("ht-x").textContent = TIPS[ti].x; $("ht-i").textContent = `${ti + 1} / ${TIPS.length}`; };
+  if ($("ht-next")) {
+    $("ht-next").addEventListener("click", () => { ti = (ti + 1) % TIPS.length; drawTip(); });
+    $("ht-prev").addEventListener("click", () => { ti = (ti - 1 + TIPS.length) % TIPS.length; drawTip(); });
+    drawTip();
+  }
+  document.querySelectorAll(".ht-season [data-q]").forEach((a) => a.addEventListener("click", (e) => {
+    e.preventDefault(); const q = $("hl-q"); q.value = a.dataset.q; st.q = low(a.dataset.q); drawList();
+    const v = visible(); if (v.length) select(v[0]); q.scrollIntoView({ behavior: "smooth", block: "center" });
+  }));
+
   // ── старт ──
   drawList();
   const h = byKey[location.hash.slice(1)];

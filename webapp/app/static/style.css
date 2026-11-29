@@ -477,3 +477,22 @@ a.dish { color: var(--gold-ink, #8a6a1f); text-decoration: underline; text-decor
 .hl-count { background: #FFFDF9; box-shadow: 0 6px 10px -8px rgba(0,0,0,.18); }
 :root[data-theme="dark"] .hl-count { background: #1C1916; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hl-count { background: #1C1916; } }
+
+/* Центр: кулінарні поради над рецептом; кабінет прибрано з головної */
+.h-center { display: grid; gap: 18px; min-width: 0; }
+.h-center > .card { margin: 0; }
+.h-tips { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 22px; padding: 20px 24px;
+  background: linear-gradient(135deg, rgba(201,168,76,.12), transparent 55%), var(--card); }
+.h-tips h3 { font-size: 1.55rem; margin: .1em 0 .25em; }
+.h-tips #ht-x { margin: 0; line-height: 1.55; }
+.ht-nav { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: .8rem; color: var(--muted); }
+.ht-nav button { font: inherit; background: none; border: 1px solid var(--line); border-radius: 99px; padding: 4px 12px; color: var(--ink); cursor: pointer; }
+.ht-nav button:hover { border-color: var(--gold); }
+.ht-side { border-left: 1px solid var(--line); padding-left: 20px; }
+.ht-season { margin: 0; font: italic 500 1.08rem/1.5 var(--serif); }
+.ht-season a { color: var(--gold-ink); text-decoration: none; border-bottom: 1px dotted var(--gold); }
+.ht-oven { list-style: none; padding: 0; margin: 0; font-size: .8rem; color: var(--muted); }
+.ht-oven li { padding: 2px 0; } .ht-oven b { color: var(--ink); font-weight: 600; margin-right: 4px; }
+.hc-clear { margin-top: 10px; text-align: right; }
+@media (max-width: 1260px) { .h-right { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); } }
+@media (max-width: 700px) { .h-tips { grid-template-columns: 1fr; } .ht-side { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; } }
