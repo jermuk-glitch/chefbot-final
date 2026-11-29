@@ -460,3 +460,20 @@ a.dish { color: var(--gold-ink, #8a6a1f); text-decoration: underline; text-decor
 .hl-pick .pk-g > span { width: 100%; }
 .h-list, .h-list > *, .hl-pick, .hl-pick > * { min-width: 0; }
 .hl-count { flex-wrap: wrap; }
+
+/* Ліва панель — одна плавна прокрутка на всю колонку; розділи знову переносяться в рядки (без бокової прокрутки) */
+.h-list { overflow-y: auto; overscroll-behavior: auto; scrollbar-width: thin; scrollbar-color: var(--gold) transparent; }
+.h-list::-webkit-scrollbar { width: 8px; }
+.h-list::-webkit-scrollbar-thumb { background: var(--gold); border-radius: 8px; border: 2px solid var(--card); }
+.hl-rows { flex: none; min-height: 0; max-height: none; overflow: visible; margin-bottom: -16px; }
+.hl-cats { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+.hl-count { position: sticky; top: -16px; z-index: 1; background: var(--card); margin: 0 -16px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.hl-rows { border-top: 0; }
+@media (max-width: 900px) {
+  .h-list { overflow: visible; max-height: none; }
+  .hl-rows { max-height: 60vh; overflow-y: auto; margin-bottom: -16px; }
+  .hl-count { position: static; }
+}
+.hl-count { background: #FFFDF9; box-shadow: 0 6px 10px -8px rgba(0,0,0,.18); }
+:root[data-theme="dark"] .hl-count { background: #1C1916; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hl-count { background: #1C1916; } }
