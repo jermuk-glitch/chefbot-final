@@ -32,7 +32,7 @@ BASE_DIR = Path(__file__).parent
 MAX_MESSAGE_CHARS = 2000
 # Спільний ключ ChefBot: людина без власного ключа може одразу спробувати чат — з денним лімітом.
 SHARED_KEY = (os.getenv("CHEFBOT_SHARED_KEY") or "").strip()
-SHARED_DAILY = max(1, int(os.getenv("CHEFBOT_SHARED_DAILY", "20") or 20))
+SHARED_DAILY = max(1, int(os.getenv("CHEFBOT_SHARED_DAILY", "30") or 30))
 
 
 def shared_used_today(user_id: int) -> int:

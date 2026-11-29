@@ -18,7 +18,7 @@ services:
       - key: CHEFBOT_SHARED_KEY
         sync: false                # спільний ключ Gemini: без нього кожен додає свій ключ у «Налаштуваннях»
       - key: CHEFBOT_SHARED_DAILY
-        value: "20"                # скільки безкоштовних запитів на день на людину зі спільним ключем
+        value: "30"                # скільки безкоштовних запитів на день на людину зі спільним ключем
       - key: COOKIE_SECURE
         value: "true"
       - key: AGNO_TELEMETRY
