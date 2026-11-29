@@ -452,3 +452,26 @@ def test_home_three_columns(browser):
     import json, re
     data = json.loads(re.search(r'id="book-data">(.*?)</script>', html, re.S).group(1))
     assert len(data) >= 78 and all("table" in d and "cols" in d for d in data)
+
+
+def test_shared_key_with_daily_limit(browser, monkeypatch):
+    """Без власного ключа чат працює на спільному ключі ChefBot — але не більше SHARED_DAILY запитів на день."""
+    import app.main as m
+    monkeypatch.setattr(m, "SHARED_KEY", "GOOD_KEY")
+    monkeypatch.setattr(m, "SHARED_DAILY", 2)
+    browser.register(uname())
+    page = browser.c.get("/chat").text
+    assert 'id="quota-n">2<' in page and "disabled" not in page.split('id="input"')[1][:120]
+    r1 = browser.chat("Дай рецепт сирників").json()
+    assert r1["quota"] == 1 and r1["reply"]
+    browser.chat("Скільки грамів у склянці борошна?")
+    r3 = browser.chat("Ще одне питання")
+    assert r3.status_code == 429 and "свій ключ" in r3.json()["error"]
+
+
+def test_kitchen_friendly_rounding():
+    from app import kitchen
+    assert kitchen.scale_qty("1 ст. л.", 0.7) == "¾ ст. л."
+    assert kitchen.scale_qty("2 шт (100 г)", 0.5) == "1 шт (50 г)"
+    assert kitchen.scale_qty("250 г", 0.5) == "125 г"
+    assert all(r.get("amounts") for r in kitchen.RECIPES)  # кількості є в усіх рецептах

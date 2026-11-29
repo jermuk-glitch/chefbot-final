@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import agent as cb_agent
@@ -30,6 +30,26 @@ from .security import (APP_SECRET, HAS_ENCRYPTION_KEY, IS_DEV_SECRET, blind_inde
 
 BASE_DIR = Path(__file__).parent
 MAX_MESSAGE_CHARS = 2000
+# Спільний ключ ChefBot: людина без власного ключа може одразу спробувати чат — з денним лімітом.
+SHARED_KEY = (os.getenv("CHEFBOT_SHARED_KEY") or "").strip()
+SHARED_DAILY = max(1, int(os.getenv("CHEFBOT_SHARED_DAILY", "20") or 20))
+
+
+def shared_used_today(user_id: int) -> int:
+    """Скільки запитів людина вже зробила сьогодні (UTC) — рахуємо її повідомлення в чаті."""
+    from datetime import datetime, timezone
+    start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    with SessionLocal() as s:
+        return s.scalar(select(func.count(ChatMessage.id)).where(
+            ChatMessage.user_id == user_id, ChatMessage.role == "user", ChatMessage.created_at >= start)) or 0
+
+
+def chat_key(user: User) -> tuple[str | None, bool]:
+    """(ключ, чи це спільний ключ). Власний ключ має пріоритет і не має лімітів."""
+    own = decrypt_key(user.api_key_enc)
+    if own:
+        return own, False
+    return (SHARED_KEY or None), bool(SHARED_KEY)
 AISTUDIO_KEYS_URL = "https://aistudio.google.com/api-keys"
 
 
@@ -138,7 +158,7 @@ def register(request: Request, username: str = Form(...), password: str = Form(.
         user_id = user.id
     request.session.clear()
     request.session["user_id"] = user_id
-    return redirect("/settings?welcome=1")
+    return redirect("/chat" if SHARED_KEY else "/settings?welcome=1")
 
 
 @app.get("/login", response_class=HTMLResponse)
@@ -155,7 +175,7 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
         return render(request, "auth.html", mode="login", error="Невірний логін або пароль.")
     request.session.clear()
     request.session["user_id"] = user.id
-    return redirect("/chat" if user.api_key_enc else "/settings")
+    return redirect("/chat" if user.api_key_enc or SHARED_KEY else "/settings")
 
 
 @app.post("/logout")
@@ -180,7 +200,10 @@ def chat_page(request: Request, user: User = Depends(require_user), ready: int =
     with SessionLocal() as s:
         rows = s.scalars(select(ChatMessage).where(ChatMessage.user_id == user.id).order_by(ChatMessage.id)).all()
     history = [{"role": m.role, "content": m.content, "tools": split_list(m.tools)} for m in rows]
-    return render(request, "chat.html", history=history, has_key=bool(user.api_key_enc), side=side_data(user.id),
+    own = bool(user.api_key_enc)
+    quota = None if own or not SHARED_KEY else max(0, SHARED_DAILY - shared_used_today(user.id))
+    return render(request, "chat.html", history=history, has_key=own or bool(SHARED_KEY), own_key=own, quota=quota,
+                  quota_total=SHARED_DAILY, side=side_data(user.id),
                   ready=ready, added=added, **chat_mood(user))
 
 
@@ -231,9 +254,13 @@ def api_chat(request: Request, body: ChatIn, user: User = Depends(require_user))
         return JSONResponse({"error": "Порожнє повідомлення."}, status_code=400)
     if len(text) > MAX_MESSAGE_CHARS:
         return JSONResponse({"error": f"Повідомлення задовге (максимум {MAX_MESSAGE_CHARS} символів)."}, status_code=400)
-    api_key = decrypt_key(user.api_key_enc)
+    api_key, shared = chat_key(user)
     if not api_key:
         return JSONResponse({"error": "Спершу додайте свій Gemini API-ключ у «Налаштуваннях»."}, status_code=400)
+    if shared and shared_used_today(user.id) >= SHARED_DAILY:
+        return JSONResponse({"error": f"Сьогоднішні {SHARED_DAILY} безкоштовних запитів вичерпано. Додайте свій ключ Gemini "
+                                      "в «Налаштуваннях» — і лімітів не буде, або повертайтеся завтра.", "limit": True},
+                            status_code=429)
 
     reply = cb_agent.answer(user.id, api_key, user.model_id, text)
     api_failed = reply.fixed and "помилка API" in reply.tools
@@ -242,7 +269,8 @@ def api_chat(request: Request, body: ChatIn, user: User = Depends(require_user))
             s.add(ChatMessage(user_id=user.id, role="user", content=text))
             s.add(ChatMessage(user_id=user.id, role="assistant", content=reply.text,
                               tools=",".join(reply.tools), is_fixed=reply.fixed))
-    return {"reply": reply.text, "tools": reply.tools, "corrected": reply.corrected, "side": side_data(user.id),
+    quota = (SHARED_DAILY - shared_used_today(user.id)) if shared else None
+    return {"reply": reply.text, "tools": reply.tools, "corrected": reply.corrected, "side": side_data(user.id), "quota": quota,
             "error": api_failed, "retryable": reply.retryable, "model": reply.model, "debug": reply.debug}
 
 

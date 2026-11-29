@@ -154,6 +154,7 @@
       document.querySelectorAll(".dbg-link.active").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       renderDebug(debug, title);
+      const d = document.getElementById("debug"); if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }); }
     });
     row.appendChild(btn);
     document.querySelectorAll(".dbg-link.active").forEach((b) => b.classList.remove("active"));
@@ -229,6 +230,8 @@
         const el = addMessage("assistant", data.reply, data.tools, false, data.retryable ? text : null);
         attachDebug(el, data.debug);
         renderSide(data.side);
+        const qn = document.getElementById("quota-n");
+        if (qn && typeof data.quota === "number") qn.textContent = Math.max(0, data.quota);
       }
     } catch (e) {
       wait.remove();

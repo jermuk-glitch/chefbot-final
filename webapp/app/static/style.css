@@ -496,3 +496,10 @@ a.dish { color: var(--gold-ink, #8a6a1f); text-decoration: underline; text-decor
 .hc-clear { margin-top: 10px; text-align: right; }
 @media (max-width: 1260px) { .h-right { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); } }
 @media (max-width: 700px) { .h-tips { grid-template-columns: 1fr; } .ht-side { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; } }
+.quota { font-size: .84rem; background: rgba(201,168,76,.12); border: 1px solid rgba(201,168,76,.35); border-radius: 12px; padding: 9px 12px; margin: 0 0 10px; }
+.quota b { color: var(--gold-ink); }
+details.debug > summary { cursor: pointer; list-style: none; }
+details.debug > summary::-webkit-details-marker { display: none; }
+details.debug > summary h3::after { content: " ▾"; font-size: .8em; color: var(--muted); }
+details.debug[open] > summary h3::after { content: " ▴"; }
+details.debug:not([open]) { padding-top: 14px; padding-bottom: 14px; }

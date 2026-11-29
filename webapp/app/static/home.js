@@ -12,7 +12,19 @@
   // ── масштабування кількостей ──
   const FR = { "½": 0.5, "¼": 0.25, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3 };
   const fmt = (v) => { const r = v >= 100 ? Math.round(v / 10) * 10 : v >= 10 ? Math.round(v) : Math.round(v * 10) / 10; return Number.isInteger(r) ? String(r) : String(r).replace(".", ","); };
-  const scale = (q, k) => (!q || k === 1) ? q : q.replace(/^(\d+)?\s*([½¼¾⅓⅔])|^(\d+(?:[.,]\d+)?)/, (m, a, f, n) => fmt((n ? parseFloat(n.replace(",", ".")) : (+(a || 0) + FR[f])) * k));
+  // кухонні міри (ложки, штуки, зубчики, склянки) — до ¼, а не «0,7 ст. л.»
+  const KU = /^\s*(ст|ч\.|ч |шт|зубч|склян|банк|пуч|скиб|голов|гілоч|лист|пакет|упак|жмен|cup)/i;
+  const kfrac = (x) => { const step = x < 3 ? 0.25 : x < 10 ? 0.5 : 1; const r = Math.max(0.25, Math.round(x / step) * step);
+    const w = Math.floor(r), f = Math.round((r - w) * 100) / 100, g = { 0.25: "¼", 0.5: "½", 0.75: "¾" }[f] || "";
+    return f ? (w ? `${w} ${g}` : g) : String(w); };
+  const scale = (q, k) => {
+    if (!q || k === 1) return q;
+    const m = q.match(/^(\d+)?\s*([½¼¾⅓⅔])|^(\d+(?:[.,]\d+)?)/); if (!m) return q;
+    const v = (m[3] ? parseFloat(m[3].replace(",", ".")) : (+(m[1] || 0) + FR[m[2]])) * k;
+    const rest = q.slice(m[0].length).replace(/\((\d+(?:[.,]\d+)?)\s*(г|мл)\)/, (_, n, u) => `(${fmt(parseFloat(n.replace(',', '.')) * k)} ${u})`);
+    if (/^\s*кг/.test(rest) && v < 1) return fmt(Math.round(v * 1000 / 10) * 10) + rest.replace(/^\s*кг/, ' г');
+    return (KU.test(rest) ? kfrac(v) : fmt(v)) + rest;
+  };
 
   // ── фільтри ──
   const st = { q: "", cat: "", time: "", who: "", mood: "", cur: null, n: 4 };

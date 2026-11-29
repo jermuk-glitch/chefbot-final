@@ -82,6 +82,8 @@
     <p class="eyebrow">Запитати ChefBot</p>
     {% if not has_key %}
     <p class="alert">Щоб почати, створіть свій безкоштовний ключ Gemini — це 1 хвилина. <a href="/settings">Створити ключ →</a></p>
+    {% elif quota is not none %}
+    <p class="quota" id="quota">Можна питати одразу: сьогодні ще <b id="quota-n">{{ quota }}</b> з {{ quota_total }} безкоштовних запитів. Свій ключ Gemini — без лімітів: <a href="/settings">додати →</a></p>
     {% endif %}
     {% if added %}<p class="ok">Інгредієнти додано в <a href="/shopping">Покупки</a>.</p>{% endif %}
     {% if ready %}<p class="ok">Ключ підключено. ChefBot готовий — запитайте, що приготувати.</p>{% endif %}
@@ -122,12 +124,12 @@
       <p class="conv-res" id="cv-r"></p>
     </section>
   </div>
-  <section class="debug card" id="debug" aria-live="polite">
-    <div class="debug-head"><h3>Debug</h3><span class="muted small" id="debug-title">надішліть повідомлення</span></div>
+  <details class="debug card" id="debug">
+    <summary class="debug-head"><h3>Під капотом</h3><span class="muted small" id="debug-title">для розробника й ментора: як ChefBot склав відповідь</span></summary>
     <div id="debug-body" class="debug-body">
       <p class="muted small">Що відбувалося під капотом: safety pre-check, які моделі пробували, виклики інструментів з аргументами й результатами, перевірка виходу (числа без джерела, алергени родини, покупки), токени і час.</p>
     </div>
-  </section>
+  </details>
 </div>
 <script type="application/json" id="book-data">{{ book | tojson }}</script>
 <script type="application/json" id="tips-data">{{ tips | tojson }}</script>

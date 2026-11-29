@@ -364,9 +364,28 @@ def scale_qty(qty: str, k: float) -> str:
         return q
     unit = re.sub(r"^[\s\d.,½¼¾–-]+", "", s).strip()
     x = v * k
+    if re.search(r"^кг\b", unit) and x < 1:
+        return f"{round(x * 100) * 10} г"
     if re.search(r"^(г|мл)\b", unit) and x >= 20:
         x = round(x / 5) * 5
+    elif re.search(r"^(ст|ч\.|ч |шт|зубч|склян|банк|пуч|скиб|голов|гілоч|лист|пакет|упак|жмен|cup)", unit):
+        unit = re.sub(r"\((\d+(?:[.,]\d+)?)\s*(г|мл)\)",
+                      lambda m: f"({_fmt(round(float(m.group(1).replace(',', '.')) * k / 5) * 5 or 5)} {m.group(2)})", unit)
+        return f"{kitchen_num(x)} {unit}".strip()
     return f"{_fmt(x)} {unit}".strip()
+
+
+KFRAC = {0.25: "¼", 0.5: "½", 0.75: "¾"}
+
+
+def kitchen_num(x: float) -> str:
+    """Кухонне число для ложок, штук, склянок: 0,7 ст. л. → «¾», 1,3 → «1 ¼», 5,4 → «5 ½»."""
+    step = 0.25 if x < 3 else 0.5 if x < 10 else 1
+    r = max(0.25, round(x / step) * step)
+    whole, frac = int(r), round(r - int(r), 2)
+    if not frac:
+        return str(whole)
+    return f"{whole} {KFRAC[frac]}" if whole else KFRAC[frac]
 
 
 def base_servings(r) -> int:
