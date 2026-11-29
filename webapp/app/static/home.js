@@ -118,13 +118,13 @@
     $("hr-shop").action = `/recipes/${r.key}/shop`; $("hr-shop-back").value = `/chat?added=1#${r.key}`;
     $("hr-fav").action = `/recipes/${r.key}/favorite`; $("hr-fav-back").value = `/chat#${r.key}`;
     $("hr-fav-b").textContent = r.fav ? "♥ В улюблених" : "♡ В улюблені";
-    $("hr-open").href = `/recipes/${r.key}?servings=${st.n}`;
+    $("hr-open").href = $("hr-name").href = `/recipes/${r.key}?servings=${st.n}`;
     document.querySelectorAll(".hl-row").forEach((b) => b.toggleAttribute("aria-current", b.dataset.k === r.key));
     if (location.hash !== "#" + r.key) history.replaceState(null, "", "#" + r.key);
   }
 
   document.querySelectorAll("#hrec .sc-step").forEach((b) => b.addEventListener("click", () => {
-    st.n = Math.max(1, Math.min(40, st.n + +b.dataset.d)); drawIng(); $("hr-open").href = `/recipes/${D[st.cur].key}?servings=${st.n}`;
+    st.n = Math.max(1, Math.min(40, st.n + +b.dataset.d)); drawIng(); $("hr-open").href = $("hr-name").href = `/recipes/${D[st.cur].key}?servings=${st.n}`;
   }));
   $("hl-q").addEventListener("input", (e) => { st.q = low(e.target.value.trim()); drawList(); });
   document.querySelectorAll("#hl-cats .pill").forEach((b) => b.addEventListener("click", () => {

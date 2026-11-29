@@ -38,46 +38,6 @@
     </aside>
 
   <div class="h-center">
-  <section class="card h-tips" aria-label="Кулінарні поради">
-    <div class="ht-main">
-      <p class="eyebrow">Кулінарна порада</p>
-      <h3 id="ht-t"></h3>
-      <p id="ht-x"></p>
-      <div class="ht-nav"><button type="button" id="ht-prev" aria-label="Попередня порада">←</button><span id="ht-i"></span><button type="button" id="ht-next" aria-label="Наступна порада">Ще порада →</button></div>
-    </div>
-    <div class="ht-side">
-      <p class="eyebrow">Сезонне в {{ season.month }}</p>
-      <p class="ht-season">{% for x in season.list %}<a href="#" data-q="{{ x }}">{{ x }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>
-      <p class="eyebrow" style="margin-top:12px">Духовка</p>
-      <ul class="ht-oven">{% for o in oven %}<li><b>{{ o[1] }}</b> {{ o[3] }}</li>{% endfor %}</ul>
-    </div>
-  </section>
-  <article class="card h-rec" id="hrec" aria-live="polite">
-    <div class="hr-ph" id="hr-ph"></div>
-    <div class="hr-body">
-      <p class="eyebrow" id="hr-cat"></p>
-      <h2 id="hr-name"></h2>
-      <p class="hr-desc" id="hr-desc"></p>
-      <p id="hr-safe" class="small"></p>
-      <div class="hr-meta"><span>Час <b id="hr-time"></b></span>
-        <span class="sc-serv">Порції <button type="button" class="sc-step" data-d="-1" aria-label="Менше порцій">−</button><b id="hr-n"></b><button type="button" class="sc-step" data-d="1" aria-label="Більше порцій">+</button></span></div>
-      <div class="hr-actions">
-        <form method="post" id="hr-shop"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="servings" id="hr-shop-n"><input type="hidden" name="back" id="hr-shop-back"><button class="btn gold">Додати в покупки</button></form>
-        <form method="post" id="hr-fav"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" id="hr-fav-back"><button class="btn ghost" id="hr-fav-b">♡ В улюблені</button></form>
-        <a class="btn ghost" id="hr-open" href="#">Відкрити повністю</a>
-      </div>
-      <h3>Інгредієнти</h3>
-      <ul class="hr-ing sc-ing" id="hr-ing"></ul>
-      <div class="hr-kbzv" id="hr-kbzv"></div>
-      <h3>Приготування</h3>
-      <ol class="hr-steps" id="hr-steps"></ol>
-      <div id="hr-drinks"></div>
-      <div id="hr-table" class="sc-table"></div>
-    </div>
-  </article>
-  </div>
-
-  <div class="h-right">
   <section class="chat card h-chat" id="m-chat">
     <p class="eyebrow">Запитати ChefBot</p>
     {% if not has_key %}
@@ -114,6 +74,46 @@
       <button class="link small">Очистити історію чату</button>
     </form>
   </section>
+  <article class="card h-rec" id="hrec" aria-live="polite">
+    <div class="hr-ph" id="hr-ph"></div>
+    <div class="hr-body">
+      <p class="eyebrow" id="hr-cat"></p>
+      <h2><a id="hr-name" class="hr-name" href="#" target="_blank" rel="noopener" title="Відкрити рецепт окремо"></a></h2>
+      <p class="hr-desc" id="hr-desc"></p>
+      <p id="hr-safe" class="small"></p>
+      <div class="hr-meta"><span>Час <b id="hr-time"></b></span>
+        <span class="sc-serv">Порції <button type="button" class="sc-step" data-d="-1" aria-label="Менше порцій">−</button><b id="hr-n"></b><button type="button" class="sc-step" data-d="1" aria-label="Більше порцій">+</button></span></div>
+      <div class="hr-actions">
+        <form method="post" id="hr-shop"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="servings" id="hr-shop-n"><input type="hidden" name="back" id="hr-shop-back"><button class="btn gold">Додати в покупки</button></form>
+        <form method="post" id="hr-fav"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" id="hr-fav-back"><button class="btn ghost" id="hr-fav-b">♡ В улюблені</button></form>
+        <a class="btn ghost" id="hr-open" href="#" target="_blank" rel="noopener">Відкрити окремо ↗</a>
+      </div>
+      <h3>Інгредієнти</h3>
+      <ul class="hr-ing sc-ing" id="hr-ing"></ul>
+      <div class="hr-kbzv" id="hr-kbzv"></div>
+      <h3>Приготування</h3>
+      <ol class="hr-steps" id="hr-steps"></ol>
+      <div id="hr-drinks"></div>
+      <div id="hr-table" class="sc-table"></div>
+    </div>
+  </article>
+  </div>
+
+  <div class="h-right">
+  <section class="card h-tips" aria-label="Кулінарні поради">
+    <div class="ht-main">
+      <p class="eyebrow">Кулінарна порада</p>
+      <h3 id="ht-t"></h3>
+      <p id="ht-x"></p>
+      <div class="ht-nav"><button type="button" id="ht-prev" aria-label="Попередня порада">←</button><span id="ht-i"></span><button type="button" id="ht-next" aria-label="Наступна порада">Ще порада →</button></div>
+    </div>
+    <div class="ht-side">
+      <p class="eyebrow">Сезонне в {{ season.month }}</p>
+      <p class="ht-season">{% for x in season.list %}<a href="#" data-q="{{ x }}">{{ x }}</a>{{ ' · ' if not loop.last }}{% endfor %}</p>
+      <p class="eyebrow" style="margin-top:12px">Духовка</p>
+      <ul class="ht-oven">{% for o in oven %}<li><b>{{ o[1] }}</b> {{ o[3] }}</li>{% endfor %}</ul>
+    </div>
+  </section>
     <section class="card conv" id="m-conv" aria-label="Перерахунок мір">
       <h3>Перерахунок мір</h3>
       <p class="muted small">Склянка — 250 мл, американська cup — 240 мл. Для об'єму → ваги оберіть продукт.</p>
@@ -133,8 +133,8 @@
 </div>
 <nav class="mtabs" aria-label="Швидкий перехід">
   <a href="#m-list" data-t="m-list"><span>☰</span>Страви</a>
-  <a href="#hrec" data-t="hrec"><span>◉</span>Рецепт</a>
   <a href="#m-chat" data-t="m-chat"><span>✦</span>Чат</a>
+  <a href="#hrec" data-t="hrec"><span>◉</span>Рецепт</a>
   <a href="#m-conv" data-t="m-conv"><span>⚖</span>Міри</a>
 </nav>
 <script type="application/json" id="book-data">{{ book | tojson }}</script>
