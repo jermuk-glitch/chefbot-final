@@ -393,3 +393,15 @@ def test_new_recipes_diets_and_nutrition():
     assert kitchen.grams("Біла квасоля", "1 банка (400 г)") == 400
     found = kitchen.search("борщ", [], kitchen.RECIPES, [], limit=3)
     assert found["recipes"] and found["recipes"][0]["name"] == "Борщ український"
+
+
+def test_second_batch_recipes():
+    from app import kitchen
+    by = {r["key"]: r for r in kitchen.RECIPES}
+    assert len(kitchen.RECIPES) >= 78
+    assert "риба" in kitchen.recipe_allergens(by["r47"])          # тріска — риба
+    assert "риба" in kitchen.recipe_allergens(by["r68"])          # мінтай — риба
+    assert "горіхи" not in kitchen.recipe_allergens(by["r74"])    # пюре без горіхів
+    assert "пескетаріанська" not in kitchen.fits_diets(by["r62"]) # курячі стегна — м'ясо
+    assert "веганська" in kitchen.fits_diets(by["r76"])           # рулетики з баклажанів
+    assert kitchen.search("лагман", [], kitchen.RECIPES, [], limit=2)["recipes"][0]["key"] == "r50"
