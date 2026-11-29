@@ -13,7 +13,7 @@
   const FR = { "½": 0.5, "¼": 0.25, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3 };
   const fmt = (v) => { const r = v >= 100 ? Math.round(v / 10) * 10 : v >= 10 ? Math.round(v) : Math.round(v * 10) / 10; return Number.isInteger(r) ? String(r) : String(r).replace(".", ","); };
   // кухонні міри (ложки, штуки, зубчики, склянки) — до ¼, а не «0,7 ст. л.»
-  const KU = /^\s*(ст|ч\.|ч |шт|зубч|склян|банк|пуч|скиб|голов|гілоч|лист|пакет|упак|жмен|cup)/i;
+  const KU = /^\s*(ст|ч\.|ч |шт|зубч|склян|банк|пуч|скиб|голов|гілоч|лист|пакет|упак|жмен|cup|tbsp|tsp|pcs|clove|c\. à|cuill|gousse|pièce|cucchia|spicch|pz|EL|TL|Stk|Zehe|Tasse|tazz|verre)/i;
   const kfrac = (x) => { const step = x < 3 ? 0.25 : x < 10 ? 0.5 : 1; const r = Math.max(0.25, Math.round(x / step) * step);
     const w = Math.floor(r), f = Math.round((r - w) * 100) / 100, g = { 0.25: "¼", 0.5: "½", 0.75: "¾" }[f] || "";
     return f ? (w ? `${w} ${g}` : g) : String(w); };
@@ -21,18 +21,18 @@
     if (!q || k === 1) return q;
     const m = q.match(/^(\d+)?\s*([½¼¾⅓⅔])|^(\d+(?:[.,]\d+)?)/); if (!m) return q;
     const v = (m[3] ? parseFloat(m[3].replace(",", ".")) : (+(m[1] || 0) + FR[m[2]])) * k;
-    const rest = q.slice(m[0].length).replace(/\((\d+(?:[.,]\d+)?)\s*(г|мл)\)/, (_, n, u) => `(${fmt(parseFloat(n.replace(',', '.')) * k)} ${u})`);
-    if (/^\s*кг/.test(rest) && v < 1) return fmt(Math.round(v * 1000 / 10) * 10) + rest.replace(/^\s*кг/, ' г');
+    const rest = q.slice(m[0].length).replace(/\((\d+(?:[.,]\d+)?)\s*(г|мл|g|ml)\)/, (_, n, u) => `(${fmt(parseFloat(n.replace(',', '.')) * k)} ${u})`);
+    if (/^\s*(кг|kg)/.test(rest) && v < 1) return fmt(Math.round(v * 1000 / 10) * 10) + rest.replace(/^\s*(кг|kg)/, (u) => /kg/.test(u) ? " g" : " г");
     return (KU.test(rest) ? kfrac(v) : fmt(v)) + rest;
   };
 
   // ── фільтри ──
   const st = { q: "", cat: "", time: "", who: "", mood: "", cur: null, n: 4 };
   const MOOD = {
-    light: (r) => r.cols.includes("Легке"),
-    hearty: (r) => r.cat !== "Десерт" && ((r.kcal && r.kcal.kcal >= 450) || ["Родинне", "Святкове", "Вечеря"].includes(r.cat)),
-    fest: (r) => r.cols.includes("Родинне свято") || r.cols.includes("Вечеря при свічках"),
-    sweet: (r) => r.cat === "Десерт",
+    light: (r) => r.cols.includes(T("Легке")),
+    hearty: (r) => r.cat !== T("Десерт") && ((r.kcal && r.kcal.kcal >= 450) || [T("Родинне"), T("Святкове"), T("Вечеря")].includes(r.cat)),
+    fest: (r) => r.cols.includes(T("Родинне свято")) || r.cols.includes(T("Вечеря при свічках")),
+    sweet: (r) => r.cat === T("Десерт"),
   };
   const visible = () => D.map((r, i) => i).filter((i) => {
     const r = D[i];
@@ -51,7 +51,7 @@
   function drawList() {
     const v = visible(), box = $("hl-rows");
     box.textContent = "";
-    $("hl-n").textContent = `${v.length} з ${D.length} рецептів`;
+    $("hl-n").textContent = T("{0} з {1} рецептів", v.length, D.length);
     v.forEach((i) => {
       const r = D[i], b = el("button", "hl-row");
       b.type = "button"; b.dataset.k = r.key;
@@ -60,13 +60,13 @@
       else b.append(el("span", "thumb mono", r.name[0]));
       const t = el("span", "hl-t"); t.append(el("b", null, r.name));
       const m = el("span", "hl-m", `${r.cat} · ${r.time}`);
-      if (r.own) m.append(el("em", "mine", "мій"));
+      if (r.own) m.append(el("em", "mine", T("мій")));
       if (r.conflicts && r.conflicts.length) m.append(el("em", "mine warnx", "⚠"));
       t.append(m); b.append(t);
       b.addEventListener("click", () => { select(i); if (innerWidth < 1100) $("hrec").scrollIntoView({ behavior: "smooth", block: "start" }); });
       box.append(b);
     });
-    if (!v.length) box.append(el("p", "muted small", "Нічого не знайдено. Спробуйте інший продукт або зніміть фільтр."));
+    if (!v.length) box.append(el("p", "muted small", T("Нічого не знайдено. Спробуйте інший продукт або зніміть фільтр.")));
   }
 
   function drawIng() {
@@ -76,9 +76,9 @@
       const li = el("li"); li.append(el("span", "n", name), el("span", "dots"), el("span", "q", scale(q, k) || "—"));
       const subs = r.subs[j];
       if (subs && subs.length) {
-        const t = el("button", "sub-t", "немає? чим замінити"); t.type = "button";
+        const t = el("button", "sub-t", T("немає? чим замінити")); t.type = "button";
         const box = el("div", "sub-box"); box.hidden = true;
-        subs.forEach((x) => { const p = el("p"); p.append(el("b", null, x["замінник"]), document.createTextNode(` — ${x["пропорція"]}. Підходить: ${x["підходить"]}.${x["вплив"] && x["вплив"] !== "—" ? " Нюанс: " + x["вплив"] + "." : ""}`)); box.append(p); });
+        subs.forEach((x) => { const p = el("p"); p.append(el("b", null, x["замінник"]), document.createTextNode(" — " + T("{0}. Підходить: {1}.", x["пропорція"], x["підходить"]) + (x["вплив"] && x["вплив"] !== "—" ? " " + T("Нюанс: {0}.", x["вплив"]) : ""))); box.append(p); });
         t.addEventListener("click", () => { box.hidden = !box.hidden; t.classList.toggle("on", !box.hidden); });
         li.classList.add("has-sub"); li.append(t, box);
       }
@@ -99,28 +99,28 @@
     $("hr-cat").textContent = r.cat; $("hr-name").textContent = r.name; $("hr-desc").textContent = r.desc;
     $("hr-time").textContent = r.time;
     const safe = $("hr-safe"); safe.className = "small";
-    if (r.conflicts && r.conflicts.length) { safe.textContent = "⚠ Не для всіх: " + r.conflicts.join("; "); safe.classList.add("famalert"); }
-    else if (H.familyN) { safe.textContent = "✓ Безпечно для всієї вашої родини"; safe.classList.add("famok"); }
+    if (r.conflicts && r.conflicts.length) { safe.textContent = T("⚠ Не для всіх:") + " " + r.conflicts.join("; "); safe.classList.add("famalert"); }
+    else if (H.familyN) { safe.textContent = T("✓ Безпечно для всієї вашої родини"); safe.classList.add("famok"); }
     else safe.textContent = "";
     drawIng();
     const kb = $("hr-kbzv"); kb.textContent = "";
     if (r.kcal) {
-      [[r.kcal.kcal, "ккал"], [r.kcal.p, "г білків"], [r.kcal.f, "г жирів"], [r.kcal.c, "г вуглеводів"]].forEach(([v, l]) => { const s = el("span"); s.append(el("b", null, v), document.createTextNode(" " + l)); kb.append(s); });
-      kb.append(el("small", null, "на порцію · оцінка за таблицею продуктів"));
+      [[r.kcal.kcal, T("ккал")], [r.kcal.p, T("г білків")], [r.kcal.f, T("г жирів")], [r.kcal.c, T("г вуглеводів")]].forEach(([v, l]) => { const s = el("span"); s.append(el("b", null, v), document.createTextNode(" " + l)); kb.append(s); });
+      kb.append(el("small", null, T("на порцію · оцінка за таблицею продуктів")));
     }
-    if (r.allergens.length) kb.append(el("small", null, "Алергени: " + r.allergens.join(", ")));
+    if (r.allergens.length) kb.append(el("small", null, T("Алергени:") + " " + r.allergens.join(", ")));
     const ol = $("hr-steps"); ol.textContent = ""; r.steps.forEach((t) => ol.append(el("li", null, t)));
     const dr = $("hr-drinks"); dr.textContent = "";
-    if (r.drinks.length) { dr.append(el("h3", null, "До страви пасує")); const w = el("div", "hr-tags"); r.drinks.forEach((d) => w.append(el("span", "hr-tag", d))); dr.append(w); }
+    if (r.drinks.length) { dr.append(el("h3", null, T("До страви пасує"))); const w = el("div", "hr-tags"); r.drinks.forEach((d) => w.append(el("span", "hr-tag", d))); dr.append(w); }
     const tb = $("hr-table"); tb.textContent = "";
     if (r.table) {
-      tb.append(el("h3", null, `Як накрити стіл · ${r.table.style}`));
-      [["Скатертина", "скатертина"], ["Посуд", "посуд"], ["Келихи", "келихи"], ["Декор", "декор"]].forEach(([l, k]) => { const p = el("p", "small"); p.append(el("b", null, l + ": "), document.createTextNode(r.table[k])); tb.append(p); });
+      tb.append(el("h3", null, T("Як накрити стіл") + " · " + r.table.style));
+      [[T("Скатертина"), "скатертина"], [T("Посуд"), "посуд"], [T("Келихи"), "келихи"], [T("Декор"), "декор"]].forEach(([l, k]) => { const p = el("p", "small"); p.append(el("b", null, l + ": "), document.createTextNode(r.table[k])); tb.append(p); });
       tb.append(el("p", "small muted", "💡 " + r.table["порада"]));
     }
     $("hr-shop").action = `/recipes/${r.key}/shop`; $("hr-shop-back").value = `/chat?added=1#${r.key}`;
     $("hr-fav").action = `/recipes/${r.key}/favorite`; $("hr-fav-back").value = `/chat#${r.key}`;
-    $("hr-fav-b").textContent = r.fav ? "♥ В улюблених" : "♡ В улюблені";
+    $("hr-fav-b").textContent = r.fav ? T("♥ В улюблених") : T("♡ В улюблені");
     $("hr-open").href = $("hr-name").href = `/recipes/${r.key}?servings=${st.n}`;
     document.querySelectorAll(".hl-row").forEach((b) => b.toggleAttribute("aria-current", b.dataset.k === r.key));
     if (location.hash !== "#" + r.key) history.replaceState(null, "", "#" + r.key);
@@ -160,7 +160,7 @@
   $("pk-go").addEventListener("click", () => {
     const input = $("input"), form = $("chatform");
     const parts = [...document.querySelectorAll("#pickbox .pk.on")].map((b) => b.dataset.v);
-    const q = parts.length ? `Що приготувати ${parts.join(", ")}? Запропонуй 3 страви з бази.` : `Що приготувати ${H.moment || ""}? Запропонуй 3 страви з бази.`;
+    const q = T("Що приготувати {0}? Запропонуй 3 страви з бази.", parts.length ? parts.join(", ") : (H.moment || ""));
     if (input && !input.disabled) { input.value = q; form.requestSubmit(); }
     else if (input) { input.value = q; }
     $("chatform").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -174,9 +174,9 @@
 
   // ── перерахунок мір (ті самі таблиці, що й у інструменті convert_units) ──
   const VU = ["склянка", "cup", "ст. л.", "ч. л.", "мл", "л", "fl oz"], MU = ["г", "кг", "oz", "lb"], TU = ["°F", "°C"];
-  const fill = (sel, items, val) => { sel.textContent = ""; items.forEach((u) => { const o = el("option", null, u); o.value = u; sel.append(o); }); if (val) sel.value = val; };
+  const fill = (sel, items, val) => { sel.textContent = ""; items.forEach((u) => { const o = el("option", null, T(u)); o.value = u; sel.append(o); }); if (val) sel.value = val; };
   fill($("cv-f"), [...VU, ...MU, ...TU], "склянка");
-  fill($("cv-i"), ["— продукт —", ...Object.keys(CV.dens || {})], "борошно");
+  fill($("cv-i"), ["— продукт —", ...Object.keys(CV.dens || {})].map((u) => u), "борошно");
   fill($("cv-t"), [...MU, ...VU, ...TU], "г");
   function conv() {
     const a = parseFloat($("cv-a").value), f = $("cv-f").value, t = $("cv-t").value, ing = $("cv-i").value, out = $("cv-r");
@@ -184,19 +184,19 @@
     let res = null, unit = t;
     if (f === "°F" && t === "°C") res = Math.round((a - 32) * 5 / 9);
     else if (f === "°C" && t === "°F") res = Math.round(a * 9 / 5 + 32);
-    else if (TU.includes(f) || TU.includes(t)) { out.textContent = f === t ? `${a} ${t}` : "Температуру переводимо лише між °F і °C."; return; }
+    else if (TU.includes(f) || TU.includes(t)) { out.textContent = f === t ? `${a} ${t}` : T("Температуру переводимо лише між °F і °C."); return; }
     else {
       const fv = CV.vol[f], tv = CV.vol[t], fm = CV.mass[f], tm = CV.mass[t], d = CV.dens[ing];
       if (fv && tv) res = a * fv / tv;
       else if (fm && tm) res = a * fm / tm;
-      else if (!d) { out.textContent = "Оберіть продукт — без нього об'єм у вагу точно не перевести."; return; }
+      else if (!d) { out.textContent = T("Оберіть продукт — без нього об'єм у вагу точно не перевести."); return; }
       else res = fv ? a * fv * d / tm : a * fm / d / tv;
     }
-    const lbl = d0 => (CV.dens[ing] && !(CV.vol[f] && CV.vol[t]) && !(CV.mass[f] && CV.mass[t]) && !TU.includes(f)) ? ` (${ing})` : "";
+    const lbl = d0 => (CV.dens[ing] && !(CV.vol[f] && CV.vol[t]) && !(CV.mass[f] && CV.mass[t]) && !TU.includes(f)) ? ` (${T(ing)})` : "";
     const r1 = Math.abs(res) >= 10 ? Math.round(res) : Math.round(res * 10) / 10;
-    const fu = f === "склянка" ? (a % 1 ? "склянки" : (a % 10 === 1 && a % 100 !== 11) ? "склянка"
-      : ([2, 3, 4].includes(a % 10) && ![12, 13, 14].includes(a % 100)) ? "склянки" : "склянок") : f;
-    out.textContent = `${fmt(a)} ${fu}${lbl()} ≈ ${String(r1).replace('.', ',')} ${unit}`;
+    const fu = f === "склянка" ? T(a % 1 ? "склянки" : (a % 10 === 1 && a % 100 !== 11) ? "склянка"
+      : ([2, 3, 4].includes(a % 10) && ![12, 13, 14].includes(a % 100)) ? "склянки" : "склянок") : T(f);
+    out.textContent = `${fmt(a)} ${fu}${lbl()} ≈ ${String(r1).replace('.', ',')} ${T(unit)}`;
   }
   ["cv-a", "cv-f", "cv-i", "cv-t"].forEach((id) => $(id).addEventListener("input", conv));
   conv();

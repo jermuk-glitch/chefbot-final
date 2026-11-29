@@ -146,8 +146,8 @@
 {% endblock %}
 {% block scripts %}
 <script>window.CSRF = {{ csrf | tojson }};</script>
-<script src="/static/home.js?v={{ v }}"></script>
+<script src="/js/{{ lang }}/home.js?v={{ v }}"></script>
 <script id="history" type="application/json">{{ history | tojson }}</script>
 <script id="sidedata" type="application/json">{{ side | tojson }}</script>
-<script src="/static/chat.js?v={{ v }}"></script>
+<script src="/js/{{ lang }}/chat.js?v={{ v }}"></script>
 {% endblock %}

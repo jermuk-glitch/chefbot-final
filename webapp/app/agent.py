@@ -605,18 +605,18 @@ def token_debug(out) -> dict | None:
     return {"input": m.input_tokens or 0, "output": m.output_tokens or 0, "total": m.total_tokens or 0}
 
 
-def answer(user_id: int, api_key: str, model_id: str, user_text: str) -> Reply:
+def answer(user_id: int, api_key: str, model_id: str, user_text: str, lang: str = "uk") -> Reply:
     started = time.monotonic()
     dbg = {"precheck": "пройдено", "attempts": [], "tools": [], "output_check": "зауважень немає",
            "tokens": None, "history_messages": 0, "context": None}
-    reply = _answer(user_id, api_key, model_id, user_text, dbg)
+    reply = _answer(user_id, api_key, model_id, user_text, dbg, lang)
     dbg["seconds"] = round(time.monotonic() - started, 2)
     dbg["model"] = reply.model
     reply.debug = dbg
     return reply
 
 
-def _answer(user_id: int, api_key: str, model_id: str, user_text: str, dbg: dict) -> Reply:
+def _answer(user_id: int, api_key: str, model_id: str, user_text: str, dbg: dict, lang: str = "uk") -> Reply:
     flag = safety_precheck(user_text)
     if flag:
         dbg["precheck"] = f"спрацював: {flag} → фіксована відповідь, модель не викликалась"
@@ -632,6 +632,10 @@ def _answer(user_id: int, api_key: str, model_id: str, user_text: str, dbg: dict
     messages = [Message(role=m.role, content=m.content) for m in reversed(history)]
     messages.append(Message(role="user", content=user_text))
     context = kitchen_context(user_id, user.default_servings if user else 4)
+    if lang and lang != "uk":
+        from .i18n import LANGS
+        context += (f"\nМова інтерфейсу людини: {LANGS.get(lang, lang)}. Відповідай цією мовою (якщо людина сама не пише іншою); "
+                    "назви страв, інгредієнти й кроки з бази перекладай на цю мову, числа й міри — без змін.")
     dbg["history_messages"], dbg["context"] = len(history), context
 
     try:

@@ -678,3 +678,15 @@ details.debug:not([open]) { padding-top: 14px; padding-bottom: 14px; }
 }
 .pr-where label.remember { flex-direction: row; display: flex; }
 @media (max-width: 700px) { .pr-stores { gap: 10px; } .pr-store { padding: 1rem 1.1rem; } }
+
+/* перемикач мови */
+.langsw { position: relative; }
+.langsw > summary { list-style: none; cursor: pointer; font-size: .78rem; letter-spacing: .06em; padding: .38rem .7rem; border-radius: 999px;
+  border: 1px solid rgba(201,168,106,.45); color: #E8DCC6; user-select: none; }
+.langsw > summary::-webkit-details-marker { display: none; }
+.langsw > summary::after { content: " ▾"; opacity: .7; }
+.langsw[open] > summary { background: rgba(201,168,106,.15); }
+.langsw > div { position: absolute; right: 0; top: calc(100% + 6px); background: #1b1712; border: 1px solid rgba(201,168,106,.35);
+  border-radius: 12px; padding: .35rem; min-width: 150px; z-index: 50; box-shadow: 0 12px 30px rgba(0,0,0,.35); display: grid; }
+.langsw a { color: #E8DCC6; text-decoration: none; padding: .45rem .7rem; border-radius: 8px; font-size: .9rem; }
+.langsw a:hover, .langsw a.on { background: rgba(201,168,106,.18); color: #fff; }

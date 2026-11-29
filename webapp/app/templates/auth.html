@@ -41,7 +41,7 @@
     <script>
     (function(){var b=document.querySelector('.pwtoggle'),i=document.getElementById('pw');if(!b||!i)return;
       b.addEventListener('click',function(){var show=i.type==='password';i.type=show?'text':'password';
-        b.setAttribute('aria-pressed',show);var t=show?'Сховати пароль':'Показати пароль';b.setAttribute('aria-label',t);b.title=t;
+        b.setAttribute('aria-pressed',show);var t=show?T('Сховати пароль'):T('Показати пароль');b.setAttribute('aria-label',t);b.title=t;
         b.classList.toggle('on',show);i.focus();});
       if(i.form)i.form.addEventListener('submit',function(){i.type='password';});})();
     </script>

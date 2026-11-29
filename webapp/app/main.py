@@ -15,7 +15,7 @@ from urllib.parse import quote
 os.environ.setdefault("AGNO_TELEMETRY", "false")
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -23,7 +23,7 @@ from sqlalchemy import delete, func, select
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import agent as cb_agent
-from . import importer, prices, kitchen
+from . import i18n, importer, prices, kitchen
 from .db import (USER_TABLES, ChatMessage, Favorite, FamilyMember, OwnRecipe, SessionLocal, ShoppingItem, User,
                  family_of, favorites_of, get_or_create_profile, init_db, menu_of, own_recipes_of, prefs_of, profile_of, save_menu,
                  update_prefs,
@@ -213,7 +213,55 @@ def render(request: Request, name: str, **ctx):
             if prefs.get("last_path") != target:
                 with SessionLocal.begin() as s:
                     update_prefs(s, user.id, last_path=target)
-    return templates.TemplateResponse(request, name, ctx)
+    lang = ctx["lang"] = get_lang(request)
+    ctx["langs"], ctx["lang_short"] = i18n.LANGS, i18n.SHORT
+    ctx["tr_runtime"] = runtime_dict(lang)
+    html = templates.get_template(name).render({"request": request, **ctx})
+    return HTMLResponse(i18n.tr_html(html, lang))
+
+
+def get_lang(request: Request) -> str:
+    return i18n.pick(request.cookies.get(i18n.COOKIE))
+
+
+def jresp(request: Request, data, status_code: int = 200) -> JSONResponse:
+    """JSON-відповідь мовою інтерфейсу (помилки, підтвердження)."""
+    return JSONResponse(i18n.tr_obj(data, get_lang(request)), status_code=status_code)
+
+
+# Рядки, що JS перекладає під час роботи (одиниці мір і продукти в перерахунку): невеликий словник у сторінці.
+def runtime_dict(lang: str) -> dict:
+    if lang == i18n.DEFAULT:
+        return {}
+    keys = ["склянка", "склянки", "склянок", "ст. л.", "ч. л.", "мл", "л", "г", "кг", "— продукт —"] + list(kitchen.DENSITY)
+    return {k: i18n.tr(k, lang) for k in keys if i18n.tr(k, lang) != k}
+
+
+@app.get("/lang/{code}", include_in_schema=False)
+def set_lang(request: Request, code: str, next: str = "/"):
+    code = i18n.pick(code)
+    nxt = (next or "").strip()
+    if re.fullmatch(r"/(login|register)(\?[^\\]{0,250})?", nxt):   # сторінки входу — лишаємось на них
+        target = nxt
+    else:
+        target = safe_next(nxt) or "/"
+    resp = redirect(target)
+    resp.set_cookie(i18n.COOKIE, code, max_age=SESSION_DAYS * 24 * 3600, samesite="lax", secure=os.getenv("COOKIE_SECURE", "false").lower() == "true")
+    user = current_user(request)
+    if user:
+        with SessionLocal.begin() as s:
+            update_prefs(s, user.id, lang=code)
+    return resp
+
+
+@app.get("/js/{lang}/{name}", include_in_schema=False)
+def js_file(lang: str, name: str):
+    """Скрипти з перекладеними підписами T("…") для обраної мови."""
+    if name not in ("home.js", "chat.js", "quick.js"):
+        raise HTTPException(404)
+    src = (BASE_DIR / "static" / name).read_text(encoding="utf-8")
+    return Response(i18n.tr_js(src, i18n.pick(lang)), media_type="application/javascript",
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 def redirect(url: str):
@@ -270,6 +318,9 @@ def register(request: Request, username: str = Form(...), password: str = Form(.
         s.flush()
         user_id = user.id
     start_session(request, user_id, remember=bool(remember) or not remember_box)
+    if get_lang(request) != i18n.DEFAULT:
+        with SessionLocal.begin() as s:
+            update_prefs(s, user_id, lang=get_lang(request))
     return redirect(safe_next(next) or ("/chat" if SHARED_KEY else "/settings?welcome=1"))
 
 
@@ -290,7 +341,13 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
     if not user or not verify_password(password, user.password_hash):
         return render(request, "auth.html", mode="login", error="Невірний логін або пароль.", next=safe_next(next))
     start_session(request, user.id, remember=bool(remember) or not remember_box)
-    return redirect(after_login_url(user.id, next, "/chat" if user.api_key_enc or SHARED_KEY else "/settings"))
+    resp = redirect(after_login_url(user.id, next, "/chat" if user.api_key_enc or SHARED_KEY else "/settings"))
+    with SessionLocal() as s:
+        saved_lang = prefs_of(s, user.id).get("lang")
+    if saved_lang in i18n.LANGS and saved_lang != request.cookies.get(i18n.COOKIE):
+        resp.set_cookie(i18n.COOKIE, saved_lang, max_age=SESSION_DAYS * 24 * 3600, samesite="lax",
+                        secure=os.getenv("COOKIE_SECURE", "false").lower() == "true")
+    return resp
 
 
 class PrefsIn(BaseModel):
@@ -394,18 +451,18 @@ def api_chat(request: Request, body: ChatIn, user: User = Depends(require_user))
     check_csrf(request, request.headers.get("X-CSRF-Token"))
     text = body.message.strip()
     if not text:
-        return JSONResponse({"error": "Порожнє повідомлення."}, status_code=400)
+        return jresp(request, {"error": "Порожнє повідомлення."}, status_code=400)
     if len(text) > MAX_MESSAGE_CHARS:
-        return JSONResponse({"error": f"Повідомлення задовге (максимум {MAX_MESSAGE_CHARS} символів)."}, status_code=400)
+        return jresp(request, {"error": f"Повідомлення задовге (максимум {MAX_MESSAGE_CHARS} символів)."}, status_code=400)
     api_key, shared = chat_key(user)
     if not api_key:
-        return JSONResponse({"error": "Спершу додайте свій Gemini API-ключ у «Налаштуваннях»."}, status_code=400)
+        return jresp(request, {"error": "Спершу додайте свій Gemini API-ключ у «Налаштуваннях»."}, status_code=400)
     if shared and shared_used_today(user.id) >= SHARED_DAILY:
-        return JSONResponse({"error": f"Сьогоднішні {SHARED_DAILY} безкоштовних запитів вичерпано. Додайте свій ключ Gemini "
+        return jresp(request, {"error": f"Сьогоднішні {SHARED_DAILY} безкоштовних запитів вичерпано. Додайте свій ключ Gemini "
                                       "в «Налаштуваннях» — і лімітів не буде, або повертайтеся завтра.", "limit": True},
                             status_code=429)
 
-    reply = cb_agent.answer(user.id, api_key, user.model_id, text)
+    reply = cb_agent.answer(user.id, api_key, user.model_id, text, lang=get_lang(request))
     api_failed = reply.fixed and "помилка API" in reply.tools
     with SessionLocal.begin() as s:
         if not api_failed:  # помилки API в історію не пишемо — «Спитати ще раз» надішле те саме
@@ -413,8 +470,8 @@ def api_chat(request: Request, body: ChatIn, user: User = Depends(require_user))
             s.add(ChatMessage(user_id=user.id, role="assistant", content=reply.text,
                               tools=",".join(reply.tools), is_fixed=reply.fixed))
     quota = (SHARED_DAILY - shared_used_today(user.id)) if shared else None
-    return {"reply": reply.text, "tools": reply.tools, "corrected": reply.corrected, "side": side_data(user.id), "quota": quota,
-            "error": api_failed, "retryable": reply.retryable, "model": reply.model, "debug": reply.debug}
+    return jresp(request, {"reply": reply.text, "tools": reply.tools, "corrected": reply.corrected, "side": side_data(user.id), "quota": quota,
+            "error": api_failed, "retryable": reply.retryable, "model": reply.model, "debug": reply.debug})
 
 
 @app.post("/chat/clear")
@@ -479,7 +536,7 @@ def recipe_fav(request: Request, key: str, csrf: str = Form(None), back: str = F
                                                                  Favorite.recipe_key == key)) is not None
         total = len(favorites_of(s, user.id))
     if wants_json(request):  # кнопка на сторінці міняється без перезавантаження
-        return JSONResponse({"ok": True, "fav": fav, "total": total})
+        return jresp(request, {"ok": True, "fav": fav, "total": total})
     return redirect(safe_back(back, "/recipes"))
 
 
@@ -493,7 +550,7 @@ def recipe_shop(request: Request, key: str, servings: int = Form(0), csrf: str =
         raise HTTPException(status_code=404)
     res = cb_agent.add_recipe_to_shopping(user.id, r, servings or None)
     if wants_json(request):
-        return JSONResponse({"ok": True, "name": r["name"], "items": res.get("items_added"), "total": res.get("items_in_list")})
+        return jresp(request, {"ok": True, "name": r["name"], "items": res.get("items_added"), "total": res.get("items_in_list")})
     if back.startswith("/") and not back.startswith("//"):
         return redirect(back)
     return redirect(f"/recipes/{key}?servings={servings or ''}&added=1")
@@ -875,7 +932,7 @@ def settings_check_key(request: Request, api_key: str = Form(""), csrf: str = Fo
                        user: User = Depends(require_user)):
     check_csrf(request, csrf)
     status, message = cb_agent.verify_key(api_key)
-    return JSONResponse({"status": status, "message": message})
+    return jresp(request, {"status": status, "message": message})
 
 
 @app.post("/settings")

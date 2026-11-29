@@ -80,7 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const dlg = document.getElementById('sc-dlg'), $ = id => document.getElementById(id);
   const FR = {'½': .5, '¼': .25, '¾': .75, '⅓': 1/3, '⅔': 2/3};
   const fmt = v => { const r = v >= 100 ? Math.round(v / 10) * 10 : v >= 10 ? Math.round(v) : Math.round(v * 10) / 10; return Number.isInteger(r) ? String(r) : String(r).replace('.', ','); };
-  const KU = /^\s*(ст|ч\.|ч |шт|зубч|склян|банк|пуч|скиб|голов|гілоч|лист|пакет|упак|жмен|cup)/i;
+  const KU = /^\s*(ст|ч\.|ч |шт|зубч|склян|банк|пуч|скиб|голов|гілоч|лист|пакет|упак|жмен|cup|tbsp|tsp|pcs|clove|c\. à|cuill|gousse|pièce|cucchia|spicch|pz|EL|TL|Stk|Zehe|Tasse|tazz|verre)/i;
   const kfrac = (x) => { const step = x < 3 ? 0.25 : x < 10 ? 0.5 : 1; const r = Math.max(0.25, Math.round(x / step) * step);
     const w = Math.floor(r), f = Math.round((r - w) * 100) / 100, g = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[f] || '';
     return f ? (w ? `${w} ${g}` : g) : String(w); };
@@ -88,8 +88,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!q || k === 1) return q;
     const m = q.match(/^(\d+)?\s*([½¼¾⅓⅔])|^(\d+(?:[.,]\d+)?)/); if (!m) return q;
     const v = (m[3] ? parseFloat(m[3].replace(',', '.')) : (+(m[1] || 0) + FR[m[2]])) * k;
-    const rest = q.slice(m[0].length).replace(/\((\d+(?:[.,]\d+)?)\s*(г|мл)\)/, (_, n, u) => `(${fmt(parseFloat(n.replace(',', '.')) * k)} ${u})`);
-    if (/^\s*кг/.test(rest) && v < 1) return fmt(Math.round(v * 1000 / 10) * 10) + rest.replace(/^\s*кг/, ' г');
+    const rest = q.slice(m[0].length).replace(/\((\d+(?:[.,]\d+)?)\s*(г|мл|g|ml)\)/, (_, n, u) => `(${fmt(parseFloat(n.replace(',', '.')) * k)} ${u})`);
+    if (/^\s*(кг|kg)/.test(rest) && v < 1) return fmt(Math.round(v * 1000 / 10) * 10) + rest.replace(/^\s*(кг|kg)/, (u) => /kg/.test(u) ? ' g' : ' г');
     return (KU.test(rest) ? kfrac(v) : fmt(v)) + rest;
   }
   let cur = null, n = 0;
@@ -99,10 +99,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const s = document.createElement('span'); s.className = 'q'; s.textContent = scale(q, k); li.append(b, s);
       const subs = (r.subs || {})[j];
       if (subs && subs.length) {
-        const t = document.createElement('button'); t.type = 'button'; t.className = 'sub-t'; t.textContent = 'немає? чим замінити';
+        const t = document.createElement('button'); t.type = 'button'; t.className = 'sub-t'; t.textContent = T('немає? чим замінити');
         const box = document.createElement('div'); box.className = 'sub-box'; box.hidden = true;
         subs.forEach(x => { const p = document.createElement('p'); const strong = document.createElement('b'); strong.textContent = x['замінник'];
-          p.append(strong, document.createTextNode(` — ${x['пропорція']}. Підходить: ${x['підходить']}. ${x['вплив'] && x['вплив'] !== '—' ? 'Нюанс: ' + x['вплив'] + '.' : ''}`)); box.append(p); });
+          p.append(strong, document.createTextNode(' — ' + T('{0}. Підходить: {1}.', x['пропорція'], x['підходить']) + (x['вплив'] && x['вплив'] !== '—' ? ' ' + T('Нюанс: {0}.', x['вплив']) : ''))); box.append(p); });
         t.addEventListener('click', () => { box.hidden = !box.hidden; t.classList.toggle('on', !box.hidden); });
         li.classList.add('has-sub'); li.append(t, box);
       }
@@ -116,18 +116,18 @@ document.addEventListener('DOMContentLoaded', () => {
     $('sc-cat').textContent = r.cat; $('sc-name').textContent = r.name; $('sc-desc').textContent = r.desc;
     $('sc-time').textContent = r.time;
     drawIng();
-    $('sc-kcal').textContent = r.kcal ? `На порцію ≈ ${r.kcal.kcal} ккал · білки ${r.kcal.p} г · жири ${r.kcal.f} г · вуглеводи ${r.kcal.c} г (оцінка)` : '';
-    $('sc-all').textContent = r.allergens.length ? `Алергени: ${r.allergens.join(', ')}` : 'Основних алергенів немає';
-    $('sc-diets').textContent = r.diets.length ? `Підходить для дієт: ${r.diets.join(', ')}` : '';
+    $('sc-kcal').textContent = r.kcal ? T('На порцію ≈ {0} ккал · білки {1} г · жири {2} г · вуглеводи {3} г (оцінка)', r.kcal.kcal, r.kcal.p, r.kcal.f, r.kcal.c) : '';
+    $('sc-all').textContent = r.allergens.length ? T('Алергени:') + ' ' + r.allergens.join(', ') : T('Основних алергенів немає');
+    $('sc-diets').textContent = r.diets.length ? T('Підходить для дієт:') + ' ' + r.diets.join(', ') : '';
     const ol = $('sc-steps'); ol.textContent = '';
     r.steps.forEach(t => { const li = document.createElement('li'); li.textContent = t; ol.append(li); });
     const tb = $('sc-table'); tb.textContent = '';
-    if (r.table) { const h = document.createElement('h3'); h.textContent = `Як накрити стіл · ${r.table.style}`; tb.append(h);
-      [['Скатертина', 'скатертина'], ['Посуд', 'посуд'], ['Келихи', 'келихи'], ['Декор', 'декор']].forEach(([l, k]) => {
+    if (r.table) { const h = document.createElement('h3'); h.textContent = T('Як накрити стіл') + ' · ' + r.table.style; tb.append(h);
+      [[T('Скатертина'), 'скатертина'], [T('Посуд'), 'посуд'], [T('Келихи'), 'келихи'], [T('Декор'), 'декор']].forEach(([l, k]) => {
         const p = document.createElement('p'); p.className = 'small'; const b = document.createElement('b'); b.textContent = l + ': ';
         p.append(b, document.createTextNode(r.table[k])); tb.append(p); });
       const tip = document.createElement('p'); tip.className = 'small muted'; tip.textContent = '💡 ' + r.table['порада']; tb.append(tip); }
-    $('sc-drinks').textContent = r.drinks && r.drinks.length ? `До страви пасує: ${r.drinks.join(', ')}` : '';
+    $('sc-drinks').textContent = r.drinks && r.drinks.length ? T('До страви пасує') + ': ' + r.drinks.join(', ') : '';
     if ($('sc-shop')) { $('sc-shop').action = `/recipes/${r.key}/shop`; $('sc-fav').action = `/recipes/${r.key}/favorite`;
       $('sc-fav-back').value = `/help#${r.key}`; $('sc-open').href = `/recipes/${r.key}`; }
     if (location.hash !== '#' + r.key) history.replaceState(null, '', '#' + r.key);
@@ -136,12 +136,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   document.querySelectorAll('.sc-step').forEach(b => b.addEventListener('click', () => { n = Math.max(1, Math.min(40, n + +b.dataset.d)); drawIng(); }));
   const COLS = {
-    breakfast: c => c.dataset.cat === 'Сніданок',
+    breakfast: c => c.dataset.cat === T('Сніданок'),
     candle: c => /лосос|форел|кревет|стейк|паста|фетучин|сирною шапкою|ікорн|качк/i.test(c.dataset.name),
-    family: c => ['Святкове', 'Родинне'].includes(c.dataset.cat),
+    family: c => [T('Святкове'), T('Родинне')].includes(c.dataset.cat),
     t20: c => +c.dataset.mins <= 20,
     t45: c => +c.dataset.mins <= 45,
-    light: c => ['Легке', 'Овочеве'].includes(c.dataset.cat) || /салат|суфле|омлет/i.test(c.dataset.name),
+    light: c => [T('Легке'), T('Овочеве')].includes(c.dataset.cat) || /салат|суфле|омлет/i.test(c.dataset.name),
   };
   let fCat = '', fCol = '';
   const applyFilter = () => document.querySelectorAll('.sc-card').forEach(c => {
@@ -176,6 +176,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <li>Наступного разу входьте через <b>Увійти</b>. Відновлення пароля немає — збережіть його надійно.</li>
   <li><b>Запам'ятати мене</b> (позначено за замовчуванням) — кабінет лишається відкритим пів року, повторно вводити пароль не потрібно. Після входу ChefBot повертає вас на сторінку, де ви були, з обраною стравою на головній і вашою темою оформлення — на будь-якому пристрої. Усе, що ви змінили (родина, профіль, улюблені, покупки, меню, чат), зберігається в кабінеті. На чужому комп'ютері зніміть позначку: сеанс закриється сам через 12 годин.</li>
 </ol>
+<p><b>Мова.</b> Кнопка «УКР ▾» угорі перемикає інтерфейс, рецепти й відповіді чату на англійську, французьку, італійську чи німецьку; вибір запам'ятовується в кабінеті.</p>
 <p class="muted small">Якщо сайт довго відкривається — зачекайте до хвилини: безкоштовний сервер «прокидається» після паузи.</p>
 </section>
 

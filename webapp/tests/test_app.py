@@ -726,3 +726,40 @@ def test_prices_errors_are_honest(browser, fake_catalog, monkeypatch):
     monkeypatch.setattr(fake_catalog, "_get", boom)
     fake_catalog._cache.clear()
     assert "не відповідають" in browser.c.post("/prices", data={"csrf": tok, "city": "lviv"}).text
+
+
+# ── Мови інтерфейсу: англійська, французька, італійська, німецька ─────────────
+def test_language_switch_translates_pages_but_keeps_form_values(browser):
+    r = browser.c.get("/lang/en?next=/login", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/login"
+    html = browser.c.get("/login").text
+    assert '<html lang="en"' in html and "Sign in" in html and "Увійти" not in html
+    browser.register(uname())
+    page = browser.c.get("/recipes").text
+    assert "Ukrainian borscht" in page
+    assert '<option value="Десерт"' in page or "value=\"Десерт\"" in page   # фільтр і далі шле українське значення
+    rec = browser.c.get(f"/recipes/{kitchen.RECIPES[0]['key']}").text
+    assert "Ingredients" in rec and "To shopping" in rec and "Good for:" in rec
+    js = browser.c.get("/js/de/chat.js").text
+    assert "T(" in js and re.search(r'T\("[A-Za-zÄÖÜäöüß]', js)          # підписи у скрипті вже німецькою
+    browser.c.get("/lang/de?next=/recipes")
+    assert '<html lang="de"' in browser.c.get("/recipes").text
+    browser.c.get("/lang/xx?next=/recipes")                          # невідома мова — українська
+    assert "Борщ український" in browser.c.get("/lang/uk?next=/recipes").text
+
+
+def test_language_remembered_across_logins():
+    b = Browser()
+    name = uname()
+    b.register(name)
+    b.c.get("/lang/fr?next=/chat")
+    b2 = Browser()
+    _login(b2, name)
+    assert '<html lang="fr"' in b2.c.get("/chat").text
+
+
+def test_i18n_numbers_and_units():
+    from app import i18n
+    assert i18n.tr("Інгредієнти", "it") == "Ingredienti"
+    assert i18n.tr("200 г", "de").startswith("200")
+    assert i18n.tr("Інгредієнти", "uk") == "Інгредієнти"

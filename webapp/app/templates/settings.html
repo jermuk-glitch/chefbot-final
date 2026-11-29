@@ -75,22 +75,22 @@
   if (!navigator.clipboard || !navigator.clipboard.readText) paste.hidden = true;
   paste.addEventListener('click', async () => {
     try { key.value = (await navigator.clipboard.readText()).trim(); key.dispatchEvent(new Event('input')); }
-    catch (e) { show('alert', 'Браузер не дав доступ до буфера — вставте ключ вручну (Ctrl/⌘+V).'); }
+    catch (e) { show('alert', T('Браузер не дав доступ до буфера — вставте ключ вручну (Ctrl/⌘+V).')); }
   });
   key.addEventListener('input', () => {
     key.value = key.value.trim();
     document.getElementById('kw2').classList.toggle('done', key.value.length > 30);
   });
   document.getElementById('kw-check').addEventListener('click', async (ev) => {
-    if (!key.value) { show('alert', 'Спершу вставте ключ.'); key.focus(); return; }
-    ev.target.disabled = true; show('muted', 'Перевіряю ключ у Google…');
+    if (!key.value) { show('alert', T('Спершу вставте ключ.')); key.focus(); return; }
+    ev.target.disabled = true; show('muted', T('Перевіряю ключ у Google…'));
     try {
       const fd = new FormData(); fd.append('api_key', key.value); fd.append('csrf', csrf);
       const r = await fetch('/settings/check-key', {method: 'POST', body: fd});
       const j = await r.json();
       show(j.status === 'ok' ? 'ok' : (j.status === 'invalid' ? 'alert' : 'muted'), j.message);
       document.getElementById('kw3').classList.toggle('done', j.status === 'ok');
-    } catch (e) { show('alert', 'Не вдалося перевірити. Оновіть сторінку і спробуйте ще раз.'); }
+    } catch (e) { show('alert', T('Не вдалося перевірити. Оновіть сторінку і спробуйте ще раз.')); }
     ev.target.disabled = false;
   });
 })();

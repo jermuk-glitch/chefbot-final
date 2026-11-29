@@ -77,12 +77,12 @@
   f.addEventListener('submit', function(){ ld.hidden=false; });
   city.addEventListener('change', function(){ lat.value=''; lng.value=''; });
   g.addEventListener('click', function(){
-    if(!navigator.geolocation){ g.textContent='Геолокація недоступна — оберіть місто'; return; }
-    g.disabled=true; g.textContent='Визначаю…';
+    if(!navigator.geolocation){ g.textContent=T('Геолокація недоступна — оберіть місто'); return; }
+    g.disabled=true; g.textContent=T('Визначаю…');
     navigator.geolocation.getCurrentPosition(function(p){
       lat.value=p.coords.latitude.toFixed(3); lng.value=p.coords.longitude.toFixed(3); city.value='';
       ld.hidden=false; f.submit();
-    }, function(){ g.disabled=false; g.textContent='📍 Спробувати ще раз'; ld.hidden=false; ld.textContent='Не вдалося визначити місце (доступ до геолокації вимкнено?). Оберіть місто зі списку.'; },
+    }, function(){ g.disabled=false; g.textContent=T('📍 Спробувати ще раз'); ld.hidden=false; ld.textContent=T('Не вдалося визначити місце (доступ до геолокації вимкнено?). Оберіть місто зі списку.'); },
     {enableHighAccuracy:false, timeout:10000, maximumAge:600000});
   });
 })();

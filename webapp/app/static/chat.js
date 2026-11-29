@@ -75,7 +75,7 @@
         const key = dishByName[m[0].toLowerCase()]; if (!key) continue;
         frag.append(text.slice(last, m.index));
         const a = document.createElement("a");
-        a.href = "/recipes/" + key; a.dataset.open = key; a.className = "dish-link"; a.title = "Відкрити рецепт";
+        a.href = "/recipes/" + key; a.dataset.open = key; a.className = "dish-link"; a.title = T("Відкрити рецепт");
         a.textContent = m[0]; frag.append(a); last = m.index + m[0].length;
       }
       if (last === 0) continue;
@@ -106,7 +106,7 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "retry";
-      btn.textContent = "↻ Спитати ще раз";
+      btn.textContent = T("↻ Спитати ще раз");
       btn.addEventListener("click", () => {
         if (busy) return;
         el.remove();
@@ -133,45 +133,45 @@
     const line = (text) => dbgBody.appendChild(h("p", null, text));
 
     const summary = [];
-    if (d.model) summary.push("модель " + d.model);
-    if (d.seconds !== undefined) summary.push(d.seconds + " с");
-    if (d.tokens) summary.push(d.tokens.total + " токенів (вхід " + d.tokens.input + ", вихід " + d.tokens.output + ")");
-    sec("Підсумок"); line(summary.join(" · ") || "—");
+    if (d.model) summary.push(T("модель") + " " + d.model);
+    if (d.seconds !== undefined) summary.push(d.seconds + " " + T("с"));
+    if (d.tokens) summary.push(T("{0} токенів (вхід {1}, вихід {2})", d.tokens.total, d.tokens.input, d.tokens.output));
+    sec(T("Підсумок")); line(summary.join(" · ") || "—");
 
     sec("Safety pre-check"); line(d.precheck || "—");
 
     if (d.attempts && d.attempts.length) {
-      sec("Моделі");
+      sec(T("Моделі"));
       for (const a of d.attempts) {
         const row = h("div", "att " + (a.ok ? "att-ok" : "att-fail"));
         row.appendChild(h("span", "st", a.ok ? "✓" : "✗"));
-        const txt = h("span", null, a.model + " · " + a.seconds + " с" + (a.stage && a.stage !== "основний" ? " · " + a.stage : ""));
+        const txt = h("span", null, a.model + " · " + a.seconds + " " + T("с") + (a.stage && a.stage !== "основний" ? " · " + a.stage : ""));
         if (a.error) txt.appendChild(h("span", "err", a.error));
         row.appendChild(txt);
         dbgBody.appendChild(row);
       }
-      if (d.chain) line("Ланцюжок: " + d.chain.join(" → "));
+      if (d.chain) line(T("Ланцюжок:") + " " + d.chain.join(" → "));
     }
 
-    sec("Інструменти (" + (d.tools ? d.tools.length : 0) + ")");
-    if (!d.tools || !d.tools.length) line("не викликались");
+    sec(T("Інструменти ({0})", d.tools ? d.tools.length : 0));
+    if (!d.tools || !d.tools.length) line(T("не викликались"));
     for (const t of d.tools || []) {
       const det = h("details");
-      det.appendChild(h("summary", null, "🔧 " + t.name + (t.error ? " (помилка)" : "")));
-      det.appendChild(h("p", "muted", "аргументи"));
+      det.appendChild(h("summary", null, "🔧 " + t.name + (t.error ? " (" + T("помилка") + ")" : "")));
+      det.appendChild(h("p", "muted", T("аргументи")));
       det.appendChild(h("pre", null, pretty(t.args)));
-      det.appendChild(h("p", "muted", "результат"));
+      det.appendChild(h("p", "muted", T("результат")));
       det.appendChild(h("pre", null, pretty(t.result)));
       dbgBody.appendChild(det);
     }
 
-    sec("Перевірка виходу"); line(d.output_check || "—");
+    sec(T("Перевірка виходу")); line(d.output_check || "—");
 
     if (d.context !== null && d.context !== undefined) {
-      sec("Контекст для моделі");
-      line("Повідомлень історії: " + d.history_messages);
+      sec(T("Контекст для моделі"));
+      line(T("Повідомлень історії:") + " " + d.history_messages);
       const det = h("details");
-      det.appendChild(h("summary", null, "кабінет, переданий моделі"));
+      det.appendChild(h("summary", null, T("кабінет, переданий моделі")));
       det.appendChild(h("pre", null, d.context));
       dbgBody.appendChild(det);
     }
@@ -181,7 +181,7 @@
   function attachDebug(el, debug) {
     if (!debug) return;
     const n = ++msgCounter;
-    const title = "відповідь #" + n + " · " + new Date().toLocaleTimeString();
+    const title = T("відповідь") + " #" + n + " · " + new Date().toLocaleTimeString();
     let row = el.querySelector(".tools");
     if (!row) { row = h("div", "tools"); el.insertBefore(row, el.querySelector(".retry")); }
     const btn = h("button", "dbg-link", "debug #" + n);
@@ -204,21 +204,21 @@
       profileBox.innerHTML = "";
       const p = d.profile, dl = h("dl", "kv");
       const row = (k, v) => { if (v) { dl.appendChild(h("dt", null, k)); dl.appendChild(h("dd", null, v)); } };
-      row("Ім'я", p.name);
-      row("Дієти", (p.diets || []).join(", "));
-      row("Не люблю", (p.dislikes || []).join(", "));
-      row("Улюблені", d.favorites ? "♥ " + d.favorites : "");
-      if (!dl.children.length) profileBox.appendChild(h("p", "muted small", "Профіль порожній. Оберіть дієти в кабінеті або скажіть у чаті."));
+      row(T("Ім'я"), p.name);
+      row(T("Дієти"), (p.diets || []).join(", "));
+      row(T("Не люблю"), (p.dislikes || []).join(", "));
+      row(T("Улюблені"), d.favorites ? "♥ " + d.favorites : "");
+      if (!dl.children.length) profileBox.appendChild(h("p", "muted small", T("Профіль порожній. Оберіть дієти в кабінеті або скажіть у чаті.")));
       else profileBox.appendChild(dl);
     }
     if (familyBox) {
       familyBox.innerHTML = "";
-      if (!d.family || !d.family.length) familyBox.appendChild(h("p", "muted small", "Поки нікого. Скажіть у чаті «у сина алергія на горіхи» або заповніть кабінет."));
+      if (!d.family || !d.family.length) familyBox.appendChild(h("p", "muted small", T("Поки нікого. Скажіть у чаті «у сина алергія на горіхи» або заповніть кабінет.")));
       else {
         const dl = h("dl", "kv");
         for (const m of d.family) {
           dl.appendChild(h("dt", null, m.name));
-          const v = [...(m.allergies || []), ...(m.vegetarian ? ["вегетаріанець"] : [])].join(", ") || "без обмежень";
+          const v = [...(m.allergies || []), ...(m.vegetarian ? [T("вегетаріанець")] : [])].join(", ") || T("без обмежень");
           dl.appendChild(h("dd", null, v));
         }
         familyBox.appendChild(dl);
@@ -226,12 +226,12 @@
     }
     if (shopBox) {
       shopBox.innerHTML = "";
-      if (!d.shopping || !d.shopping.length) shopBox.appendChild(h("p", "muted small", "Список порожній."));
+      if (!d.shopping || !d.shopping.length) shopBox.appendChild(h("p", "muted small", T("Список порожній.")));
       else {
         const ul = h("ul");
         for (const it of d.shopping) ul.appendChild(h("li", null, it.name + (it.qty ? " — " + it.qty : "")));
         shopBox.appendChild(ul);
-        if (d.shopping_total > d.shopping.length) shopBox.appendChild(h("p", "muted small", "і ще " + (d.shopping_total - d.shopping.length)));
+        if (d.shopping_total > d.shopping.length) shopBox.appendChild(h("p", "muted small", T("і ще {0}", d.shopping_total - d.shopping.length)));
       }
     }
   }
@@ -249,7 +249,7 @@
     if (examples) examples.style.display = "none";
     if (!isRetry) { addMessage("user", text); input.value = ""; }
     send.disabled = true; input.disabled = true;
-    const wait = addMessage("assistant", isRetry ? "Пробую ще раз…" : "ChefBot думає…", null, true);
+    const wait = addMessage("assistant", isRetry ? T("Пробую ще раз…") : T("ChefBot думає…"), null, true);
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -260,7 +260,7 @@
       wait.remove();
       if (!res.ok) {
         // 4xx — проблема в запиті (немає ключа, задовге повідомлення): повтор не допоможе
-        const msg = typeof data.error === "string" ? data.error : (data.detail || "Помилка сервера.");
+        const msg = typeof data.error === "string" ? data.error : (data.detail || T("Помилка сервера."));
         addMessage("assistant", msg, ["помилка"], false, res.status >= 500 ? text : null);
       } else {
         const el = addMessage("assistant", data.reply, data.tools, false, data.retryable ? text : null);
@@ -271,7 +271,7 @@
       }
     } catch (e) {
       wait.remove();
-      addMessage("assistant", "Немає з’єднання з сервером.", ["помилка"], false, text);
+      addMessage("assistant", T("Немає з’єднання з сервером."), ["помилка"], false, text);
     } finally {
       busy = false;
       send.disabled = false; input.disabled = false; input.focus();

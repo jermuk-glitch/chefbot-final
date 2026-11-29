@@ -12,9 +12,9 @@
     const b = form.querySelector("button"); if (!b) return;
     if (b.classList.contains("heart")) {
       b.textContent = fav ? "♥" : "♡"; b.classList.toggle("on", fav);
-      b.title = fav ? "Прибрати з улюблених" : "Зберегти в улюблені";
+      b.title = fav ? T("Прибрати з улюблених") : T("Зберегти в улюблені");
     } else {
-      b.textContent = fav ? "♥ В улюблених" : "♡ В улюблені";
+      b.textContent = fav ? T("♥ В улюблених") : T("♡ В улюблені");
     }
   };
   document.addEventListener("submit", async (e) => {
@@ -30,10 +30,10 @@
       if (m[2] === "favorite") {
         document.querySelectorAll(`form[action$="/recipes/${m[1]}/favorite"]`).forEach((f) => paint(f, d.fav));
         document.dispatchEvent(new CustomEvent("cb:fav", { detail: { key: m[1], fav: d.fav } }));
-        toast(d.fav ? "Додано в улюблені ♥" : "Прибрано з улюблених");
+        toast(d.fav ? T("Додано в улюблені ♥") : T("Прибрано з улюблених"));
         if (!d.fav && location.pathname === "/favorites") { const c = form.closest(".rcard, .card, article, li"); if (c) c.remove(); }
       } else {
-        toast(`«${d.name}» — у списку покупок`);
+        toast(T("«{0}» — у списку покупок", d.name));
       }
     } catch (err) {
       form.submit();  // якщо щось пішло не так — звичайне відправлення форми
