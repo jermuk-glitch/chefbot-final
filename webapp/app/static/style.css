@@ -554,3 +554,17 @@ details.debug:not([open]) { padding-top: 14px; padding-bottom: 14px; }
 .h-right .ht-side { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; }
 .hr-name { color: inherit; text-decoration: none; }
 .hr-name:hover { color: var(--gold-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+
+/* «Допоможу обрати» — компактно: заголовок і посилання в один рядок, кожна група — один рядок */
+.h-list .hl-pick { gap: 7px; padding: 12px 12px 13px; border-radius: 14px; }
+.h-list .pk-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin-bottom: 2px; }
+.h-list .pk-head .ch-lbl { font-size: .64rem; letter-spacing: .12em; white-space: nowrap; }
+.h-list .hl-ask { font-size: .72rem; white-space: nowrap; padding: 0; }
+.h-list .hl-pick .pk-g { display: flex; flex-wrap: nowrap; align-items: center; gap: 3px; overflow: visible; }
+.h-list .hl-pick .pk-g > span { flex: 0 0 38px; width: auto; font-size: .64rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.h-list .hl-pick .pk { flex: 0 1 auto; min-width: 0; font-size: .74rem; line-height: 1.2; padding: 4px 6px; letter-spacing: -.005em; white-space: nowrap; }
+@media (max-width: 900px) {
+  .h-list .hl-pick .pk-g > span { flex-basis: 52px; }
+  .h-list .hl-pick .pk { min-height: 32px; font-size: .84rem; padding: 5px 10px; }
+}
+@media (min-width: 901px) and (max-width: 1260px) { .h-list .hl-pick { padding: 11px 9px; } .h-list .hl-pick .pk { padding: 4px 6px; font-size: .72rem; } .h-list .hl-pick .pk-g > span { flex-basis: 34px; } }
