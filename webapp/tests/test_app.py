@@ -480,3 +480,9 @@ def test_kitchen_friendly_rounding():
 def test_home_featured_dish_is_shrimp_pasta(browser):
     browser.register(uname())
     assert 'firstKey: "r09"' in browser.c.get("/chat").text
+
+
+def test_friendly_error_free_tier_unavailable():
+    from app.agent import friendly_error
+    msg = friendly_error("403 PERMISSION_DENIED The Gemini API free tier is not available for this project. Please set up billing")
+    assert "безкоштовний рівень" in msg and "іншому проєкті" in msg

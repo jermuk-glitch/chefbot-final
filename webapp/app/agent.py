@@ -448,6 +448,9 @@ def is_switchable(err: str) -> bool:
 
 def friendly_error(err: str) -> str:
     e = err.lower()
+    if "free tier is not available" in e or "billing" in e:
+        return ("Ключ дійсний, але Google вимкнув безкоштовний рівень Gemini API для проєкту, у якому його створено. "
+                "Створіть ключ в іншому проєкті AI Studio (Create API key → Create project) або підключіть оплату в AI Studio.")
     if is_auth_error(err):
         return "Gemini не прийняв ключ. Перевірте його в «Налаштуваннях» (ключ з Google AI Studio)."
     if "429" in e or "resource_exhausted" in e or "quota" in e:
