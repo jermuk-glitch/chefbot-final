@@ -609,7 +609,7 @@ details.debug:not([open]) { padding-top: 14px; padding-bottom: 14px; }
 @media (min-width:900px){#cb-toast{bottom:32px}}
 
 /* підзаголовок на головній — курсивом і дрібніше */
-.chathero .ch-text p.ch-lead { font-family: var(--serif); font-style: italic; font-size: .95rem; line-height: 1.5; letter-spacing: .01em; max-width: 440px; color: rgba(226,215,197,.72); }
+.chathero .ch-text p.ch-lead { font-family: var(--serif); font-style: italic; font-size: .95rem; line-height: 1.5; letter-spacing: .01em; max-width: 600px; color: rgba(226,215,197,.72); }
 @media (max-width: 900px) { .chathero .ch-text p.ch-lead { font-size: .85rem; } }
 
 /* пароль із кнопкою «показати» */
@@ -623,5 +623,7 @@ details.debug:not([open]) { padding-top: 14px; padding-bottom: 14px; }
 .form .pwtoggle.on { color: var(--accent, #b08d57); }
 
 /* підзаголовок на сторінках входу й реєстрації — курсивом і дрібніше, як на головній */
-.authhero p.auth-lead { font-family: var(--serif); font-style: italic; font-size: .95rem; line-height: 1.5; letter-spacing: .01em; max-width: 440px; color: rgba(226,215,197,.72); }
+.authhero p.auth-lead { font-family: var(--serif); font-style: italic; font-size: .95rem; line-height: 1.5; letter-spacing: .01em; max-width: 600px; color: rgba(226,215,197,.72); }
 @media (max-width: 900px) { .authhero p.auth-lead { font-size: .85rem; } }
+.br-m { display: none; }
+@media (max-width: 600px) { .br-m { display: inline; } }
