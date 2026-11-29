@@ -112,6 +112,22 @@ def offline(request: Request):
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
 
+# Версія стилів і скриптів: змінюється з кожним оновленням файлів, тож браузер і застосунок на телефоні
+# одразу беруть нові, а не старі з кешу (посилання виду /static/style.css?v=3f2a9c1b).
+def _asset_version() -> str:
+    import hashlib
+    h = hashlib.sha1()
+    for name in ("style.css", "home.js", "chat.js", "quick.js"):
+        try:
+            h.update((BASE_DIR / "static" / name).read_bytes())
+        except OSError:
+            pass
+    return h.hexdigest()[:10]
+
+
+templates.env.globals["v"] = _asset_version()
+
+
 # ── Допоміжне ────────────────────────────────────────────────────────────────
 def csrf_token(request: Request) -> str:
     token = request.session.get("csrf")
