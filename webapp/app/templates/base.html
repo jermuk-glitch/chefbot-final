@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="uk">
+<html lang="uk"{% if theme %} data-theme="{{ theme }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block title %}ChefBot{% endblock %}</title>
-<script>try{var t=localStorage.getItem('chefbot-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>{% if theme %}try{localStorage.setItem('chefbot-theme',{{ theme|tojson }})}catch(e){}{% else %}try{var t=localStorage.getItem('chefbot-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}{% endif %}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/static/style.css">
@@ -51,7 +51,7 @@
 <script>
 var nt=document.getElementById('navtoggle');if(nt)nt.addEventListener('click',function(){var h=document.querySelector('.topbar');var o=h.classList.toggle('open');nt.setAttribute('aria-expanded',o)});
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}
-document.getElementById('themebtn').addEventListener('click',function(){var r=document.documentElement;var n=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=n;try{localStorage.setItem('chefbot-theme',n)}catch(e){}});
+document.getElementById('themebtn').addEventListener('click',function(){var r=document.documentElement;var n=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=n;try{localStorage.setItem('chefbot-theme',n)}catch(e){}{% if user %}fetch('/prefs',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':{{ csrf|tojson }}},body:JSON.stringify({theme:n})}).catch(function(){});{% endif %}});
 </script>
 {% block scripts %}{% endblock %}
 </body>

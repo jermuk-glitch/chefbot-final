@@ -1,3 +1,4 @@
+import re
 import uuid
 
 from app import kitchen
@@ -67,7 +68,7 @@ def test_pages_require_login():
     b = Browser()
     for path in ("/chat", "/recipes", "/family", "/shopping", "/settings", "/guide"):
         r = b.c.get(path, follow_redirects=False)
-        assert r.status_code == 303 and r.headers["location"] == "/login"
+        assert r.status_code == 303 and r.headers["location"] == "/login?next=" + path
 
 
 def test_register_key_encrypted_and_aistudio_link(browser):
@@ -577,3 +578,63 @@ def test_import_page_prefills_form(browser, monkeypatch):
                                                        "csrf": browser.csrf("/my-recipes/new")}).text
     assert "Рецепт прочитано" in page and "Пиріг з вишнями" in page and "Борошно — 300 г" in page
     assert "горіхи" in page and 'name="nuts" checked' in page
+
+
+# ── Сеанс і збережений стан між входами ──────────────────────────────────────
+def _login(b, name, remember=True, nxt=""):
+    data = {"username": name, "password": "password123", "csrf": b.csrf("/login"), "remember_box": "1", "next": nxt}
+    if remember:
+        data["remember"] = "1"
+    return b.c.post("/login", data=data, follow_redirects=False)
+
+
+def test_session_remembered_and_returns_to_last_page(browser):
+    name = uname()
+    browser.register(name)
+    browser.c.get("/menu")
+    browser.c.post("/logout", data={"csrf": browser.csrf("/menu")})
+    r = _login(browser, name)
+    assert r.headers["location"] == "/menu"                     # повертає туди, де людина була
+    cookie = r.headers["set-cookie"]
+    assert "Max-Age=15552000" in cookie                           # пів року
+    assert browser.c.get("/login", follow_redirects=False).headers["location"] == "/menu"  # уже в кабінеті
+
+
+def test_next_after_login_and_open_redirect_blocked():
+    b = Browser()
+    r = b.c.get("/recipes?q=борщ", follow_redirects=False)
+    assert r.headers["location"].startswith("/login?next=")
+    name = uname()
+    Browser().register(name)
+    from urllib.parse import unquote
+    assert unquote(_login(b, name, nxt="/recipes?q=борщ").headers["location"]) == "/recipes?q=борщ"
+    b2 = Browser()
+    assert _login(b2, name, nxt="//evil.example").headers["location"] != "//evil.example"
+    b3 = Browser()
+    assert _login(b3, name, nxt="https://evil.example").headers["location"].startswith("/")
+
+
+def test_short_session_without_remember(monkeypatch):
+    import time as _t
+    from app import main
+    b = Browser()
+    name = uname()
+    Browser().register(name)
+    _login(b, name, remember=False)
+    assert b.c.get("/chat", follow_redirects=False).status_code == 200
+    real = _t.time
+    monkeypatch.setattr(main.time, "time", lambda: real() + main.SHORT_SESSION + 60)
+    assert b.c.get("/chat", follow_redirects=False).status_code == 303
+
+
+def test_prefs_theme_and_dish_persist_across_logins(browser):
+    name = uname()
+    browser.register(name)
+    page = browser.c.get("/chat").text
+    token = re.search(r'window.CSRF = "([^"]+)"', page).group(1)
+    assert browser.c.post("/prefs", json={"theme": "dark", "dish": "r34"}, headers={"X-CSRF-Token": token}).status_code == 200
+    assert browser.c.post("/prefs", json={"theme": "x"}, headers={"X-CSRF-Token": "bad"}).status_code == 400
+    b2 = Browser()
+    _login(b2, name)
+    html = b2.c.get("/chat").text                                 # інший пристрій — той самий стан
+    assert 'data-theme="dark"' in html and 'firstKey: "r34"' in html

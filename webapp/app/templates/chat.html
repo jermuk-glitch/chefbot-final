@@ -145,9 +145,9 @@
 <script>window.HOME = {familyN: {{ family_n }}, moment: {{ moment | tojson }}, firstKey: {{ first_key | tojson }}, tipStart: {{ tip_start }}};</script>
 {% endblock %}
 {% block scripts %}
+<script>window.CSRF = {{ csrf | tojson }};</script>
 <script src="/static/home.js"></script>
 <script id="history" type="application/json">{{ history | tojson }}</script>
 <script id="sidedata" type="application/json">{{ side | tojson }}</script>
-<script>window.CSRF = {{ csrf | tojson }};</script>
 <script src="/static/chat.js"></script>
 {% endblock %}

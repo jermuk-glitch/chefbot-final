@@ -175,7 +175,15 @@ class MenuPlan(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 
 
-USER_TABLES = (ChatMessage, ShoppingItem, OwnRecipe, Favorite, FamilyMember, Profile, MenuPlan)
+class UserPrefs(Base):
+    """Що запам'ятати між входами: тема оформлення, остання відкрита сторінка, обрана страва на головній."""
+    __tablename__ = "prefs"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    data: Mapped[dict] = mapped_column(EncJSON)  # {"theme": "dark", "last_path": "/menu", "dish": "r09"}
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+
+USER_TABLES = (ChatMessage, ShoppingItem, OwnRecipe, Favorite, FamilyMember, Profile, MenuPlan, UserPrefs)
 
 
 def profile_of(session, user_id: int) -> dict:
@@ -214,6 +222,27 @@ def save_menu(session, user_id: int, data: dict) -> None:
         session.add(MenuPlan(user_id=user_id, data=data))
     else:
         m.data = data
+
+
+def prefs_of(session, user_id: int) -> dict:
+    p = session.get(UserPrefs, user_id)
+    return dict(p.data) if p and isinstance(p.data, dict) else {}
+
+
+def update_prefs(session, user_id: int, **changes) -> dict:
+    """Зливає зміни в збережені налаштування; повертає нові. None — прибрати ключ."""
+    p = session.get(UserPrefs, user_id)
+    data = dict(p.data) if p and isinstance(p.data, dict) else {}
+    for k, v in changes.items():
+        if v is None:
+            data.pop(k, None)
+        else:
+            data[k] = v
+    if p is None:
+        session.add(UserPrefs(user_id=user_id, data=data))
+    else:
+        p.data = data
+    return data
 
 
 def family_of(session, user_id: int) -> list[dict]:

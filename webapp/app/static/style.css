@@ -595,3 +595,8 @@ details.debug:not([open]) { padding-top: 14px; padding-bottom: 14px; }
 .import-row input { flex: 1; min-width: 0; }
 .import-ok { padding: 14px 18px; border-left: 3px solid var(--gold); }
 @media (max-width: 640px) { .import-row { flex-wrap: wrap; } .import-row .btn { width: 100%; } }
+
+/* «Запам'ятати мене» на сторінці входу */
+.form .remember{display:flex;flex-direction:row;align-items:center;gap:.55rem;font-weight:500;cursor:pointer;margin-top:.2rem}
+.form .remember input{width:1.05rem;height:1.05rem;margin:0;accent-color:var(--accent,#b08d57);flex:none}
+.form .remember-note{margin:-.25rem 0 .4rem;line-height:1.45}

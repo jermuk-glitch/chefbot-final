@@ -6,6 +6,7 @@
 import os
 import re
 import secrets
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote
@@ -23,7 +24,8 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import agent as cb_agent
 from . import importer, kitchen
 from .db import (USER_TABLES, ChatMessage, Favorite, FamilyMember, OwnRecipe, SessionLocal, ShoppingItem, User,
-                 family_of, favorites_of, get_or_create_profile, init_db, menu_of, own_recipes_of, profile_of, save_menu,
+                 family_of, favorites_of, get_or_create_profile, init_db, menu_of, own_recipes_of, prefs_of, profile_of, save_menu,
+                 update_prefs,
                  shopping_of, split_list)
 from .security import (APP_SECRET, HAS_ENCRYPTION_KEY, IS_DEV_SECRET, blind_index, decrypt_key, encrypt_key,
                        hash_password, mask_key, verify_password)
@@ -77,9 +79,17 @@ async def lifespan(_app):
     yield
 
 
+# Сесія: «Запам'ятати мене» — кабінет відкритий пів року (термін продовжується з кожним візитом);
+# без позначки — 12 годин, для чужого комп'ютера.
+SESSION_DAYS = 180
+SHORT_SESSION = 12 * 3600
+# Сторінки, на які повертаємо людину після повторного входу.
+RESUME_PATHS = ("/chat", "/recipes", "/my-recipes", "/menu", "/favorites", "/cabinet", "/family", "/shopping",
+                "/guide", "/settings", "/help")
+
 app = FastAPI(title="ChefBot", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=APP_SECRET, session_cookie="chefbot_session",
-                   max_age=60 * 60 * 24 * 14, same_site="lax",
+                   max_age=SESSION_DAYS * 24 * 3600, same_site="lax",
                    https_only=os.getenv("COOKIE_SECURE", "false").lower() == "true")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
@@ -120,20 +130,64 @@ def current_user(request: Request) -> User | None:
     user_id = request.session.get("user_id")
     if not user_id:
         return None
+    exp = request.session.get("exp")
+    if exp and time.time() > exp:  # короткий сеанс без «Запам'ятати мене» закінчився
+        request.session.clear()
+        return None
     with SessionLocal() as s:
         return s.get(User, user_id)
+
+
+def safe_next(value: str | None) -> str:
+    """Лише внутрішня адреса сайту: «/menu», а не «//чужий-сайт» чи «https://…»."""
+    value = (value or "").strip()
+    if not value.startswith("/") or value.startswith("//") or "\\" in value or value.startswith("/login") \
+            or value.startswith("/register") or value.startswith("/logout"):
+        return ""
+    return value[:300]
 
 
 def require_user(request: Request) -> User:
     user = current_user(request)
     if user is None:
-        raise HTTPException(status_code=303, headers={"Location": "/login"})
+        target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        nxt = safe_next(target) if request.method == "GET" else ""
+        raise HTTPException(status_code=303, headers={"Location": "/login" + (f"?next={quote(nxt)}" if nxt else "")})
     return user
 
 
+def start_session(request: Request, user_id: int, remember: bool = True):
+    """Позначка «Запам'ятати мене» є у формі (remember_box); клієнт без неї отримує звичайний довгий сеанс."""
+    request.session.clear()
+    request.session["user_id"] = user_id
+    if not remember:
+        request.session["exp"] = int(time.time()) + SHORT_SESSION
+
+
+def after_login_url(user_id: int, nxt: str, default: str) -> str:
+    """Куди повернути після входу: на сторінку з посилання, інакше туди, де людина була минулого разу."""
+    if safe_next(nxt):
+        return safe_next(nxt)
+    with SessionLocal() as s:
+        last = safe_next(prefs_of(s, user_id).get("last_path"))
+    return last or default
+
+
 def render(request: Request, name: str, **ctx):
-    ctx.setdefault("user", current_user(request))
+    user = ctx.setdefault("user", current_user(request))
     ctx["csrf"] = csrf_token(request)
+    ctx.setdefault("theme", None)
+    if user is not None:
+        with SessionLocal() as s:
+            prefs = prefs_of(s, user.id)
+        ctx["theme"] = prefs.get("theme")
+        ctx.setdefault("saved_dish", prefs.get("dish"))
+        path = request.url.path
+        if request.method == "GET" and path.startswith(RESUME_PATHS):
+            target = path + (f"?{request.url.query}" if request.url.query and path != "/chat" else "")
+            if prefs.get("last_path") != target:
+                with SessionLocal.begin() as s:
+                    update_prefs(s, user.id, last_path=target)
     return templates.TemplateResponse(request, name, ctx)
 
 
@@ -164,12 +218,16 @@ def healthz():
 
 
 @app.get("/register", response_class=HTMLResponse)
-def register_page(request: Request):
-    return render(request, "auth.html", mode="register", error=None)
+def register_page(request: Request, next: str = ""):
+    user = current_user(request)
+    if user:
+        return redirect(after_login_url(user.id, next, "/chat"))
+    return render(request, "auth.html", mode="register", error=None, next=safe_next(next))
 
 
 @app.post("/register")
-def register(request: Request, username: str = Form(...), password: str = Form(...), csrf: str = Form(None)):
+def register(request: Request, username: str = Form(...), password: str = Form(...), csrf: str = Form(None),
+             remember: str = Form(None), remember_box: str = Form(None), next: str = Form("")):
     check_csrf(request, csrf)
     username = username.strip().lower()
     error = None
@@ -181,31 +239,53 @@ def register(request: Request, username: str = Form(...), password: str = Form(.
         if not error and s.scalar(select(User).where(User.username_hash == blind_index(username))):
             error = "Такий логін уже зайнятий."
         if error:
-            return render(request, "auth.html", mode="register", error=error)
+            return render(request, "auth.html", mode="register", error=error, next=safe_next(next))
         user = User(username=username, username_hash=blind_index(username), password_hash=hash_password(password))
         s.add(user)
         s.flush()
         user_id = user.id
-    request.session.clear()
-    request.session["user_id"] = user_id
-    return redirect("/chat" if SHARED_KEY else "/settings?welcome=1")
+    start_session(request, user_id, remember=bool(remember) or not remember_box)
+    return redirect(safe_next(next) or ("/chat" if SHARED_KEY else "/settings?welcome=1"))
 
 
 @app.get("/login", response_class=HTMLResponse)
-def login_page(request: Request):
-    return render(request, "auth.html", mode="login", error=None)
+def login_page(request: Request, next: str = ""):
+    user = current_user(request)
+    if user:  # сеанс ще живий — одразу в кабінет, без повторного введення пароля
+        return redirect(after_login_url(user.id, next, "/chat"))
+    return render(request, "auth.html", mode="login", error=None, next=safe_next(next))
 
 
 @app.post("/login")
-def login(request: Request, username: str = Form(...), password: str = Form(...), csrf: str = Form(None)):
+def login(request: Request, username: str = Form(...), password: str = Form(...), csrf: str = Form(None),
+          remember: str = Form(None), remember_box: str = Form(None), next: str = Form("")):
     check_csrf(request, csrf)
     with SessionLocal() as s:
         user = s.scalar(select(User).where(User.username_hash == blind_index(username)))
     if not user or not verify_password(password, user.password_hash):
-        return render(request, "auth.html", mode="login", error="Невірний логін або пароль.")
-    request.session.clear()
-    request.session["user_id"] = user.id
-    return redirect("/chat" if user.api_key_enc or SHARED_KEY else "/settings")
+        return render(request, "auth.html", mode="login", error="Невірний логін або пароль.", next=safe_next(next))
+    start_session(request, user.id, remember=bool(remember) or not remember_box)
+    return redirect(after_login_url(user.id, next, "/chat" if user.api_key_enc or SHARED_KEY else "/settings"))
+
+
+class PrefsIn(BaseModel):
+    theme: str | None = None
+    dish: str | None = None
+
+
+@app.post("/prefs")
+def save_prefs(request: Request, data: PrefsIn, user: User = Depends(require_user)):
+    """Тема й обрана страва на головній: зберігаються в кабінеті, тож однакові на всіх пристроях."""
+    check_csrf(request, request.headers.get("x-csrf-token"))
+    changes = {}
+    if data.theme in ("light", "dark"):
+        changes["theme"] = data.theme
+    if data.dish and re.fullmatch(r"[ru]\d{1,6}", data.dish):
+        changes["dish"] = data.dish
+    if changes:
+        with SessionLocal.begin() as s:
+            update_prefs(s, user.id, **changes)
+    return {"ok": True}
 
 
 @app.post("/logout")
@@ -261,6 +341,8 @@ def chat_mood(user: User) -> dict:
     rnd = random.Random(f"{user.id}-{datetime.now(ZoneInfo('Europe/Kyiv')).date()}-{h // 3}")
     picks = rnd.sample(pick, min(3, len(pick)))
     book = [recipe_view(r, family, profile, favs) for r in pool]
+    with SessionLocal() as s:
+        saved_dish = prefs_of(s, user.id).get("dish")  # страва, яку людина відкривала минулого разу
     now = datetime.now(ZoneInfo("Europe/Kyiv"))
     tips = [{"t": t[0], "x": t[1]} for t in (kitchen.TIPS + kitchen.TIPS_MORE)]
     tip_start = now.timetuple().tm_yday % len(tips)
@@ -270,8 +352,9 @@ def chat_mood(user: User) -> dict:
             "cats": sorted({b["cat"] for b in book if b["cat"]}), "family_n": len(family),
             "tips": tips, "tip_start": tip_start, "season": season, "oven": oven,
             "conv": {"vol": kitchen.VOLUME_ML, "mass": kitchen.MASS_G, "dens": kitchen.DENSITY},
-            "first_key": next((b["key"] for b in book if b["key"] == FEATURED_KEY and not b.get("conflicts")),
-                              picks[0]["key"] if picks else ""),
+            "first_key": next((b["key"] for b in book if b["key"] == saved_dish), None)
+                         or next((b["key"] for b in book if b["key"] == FEATURED_KEY and not b.get("conflicts")),
+                                 picks[0]["key"] if picks else ""),
             "picks": [{"key": r["key"], "name": r["name"], "img": r["img"], "time": r.get("time", ""),
                        "kcal": (kitchen.nutrition(r) or {}).get("kcal")} for r in picks],
             "moods": list(kitchen.COLLECTIONS)}

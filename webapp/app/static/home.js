@@ -121,6 +121,19 @@
     $("hr-open").href = $("hr-name").href = `/recipes/${r.key}?servings=${st.n}`;
     document.querySelectorAll(".hl-row").forEach((b) => b.toggleAttribute("aria-current", b.dataset.k === r.key));
     if (location.hash !== "#" + r.key) history.replaceState(null, "", "#" + r.key);
+    rememberDish(r.key);
+  }
+
+  // Обрана страва зберігається в кабінеті: після повторного входу головна відкриється на ній.
+  let dishTimer = null, lastSaved = H.firstKey;
+  function rememberDish(key) {
+    if (!window.CSRF || key === lastSaved) return;
+    clearTimeout(dishTimer);
+    dishTimer = setTimeout(() => {
+      lastSaved = key;
+      fetch("/prefs", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": window.CSRF },
+        body: JSON.stringify({ dish: key }) }).catch(() => {});
+    }, 800);
   }
 
   document.querySelectorAll("#hrec .sc-step").forEach((b) => b.addEventListener("click", () => {
