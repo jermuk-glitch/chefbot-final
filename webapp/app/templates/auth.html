@@ -17,10 +17,10 @@
       {% if error %}<p class="alert">{{ error }}</p>{% endif %}
       <input type="hidden" name="csrf" value="{{ csrf }}">
       {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-      <label>Логін<input name="username" autocomplete="username" required minlength="3" maxlength="40"></label>
+      <label>Логін<input name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required minlength="3" maxlength="40"></label>
       <label for="pw">Пароль</label>
       <div class="pwbox">
-        <input id="pw" name="password" type="password" autocomplete="{{ 'new-password' if mode == 'register' else 'current-password' }}" required minlength="{{ 8 if mode == 'register' else 1 }}">
+        <input id="pw" name="password" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="{{ 'new-password' if mode == 'register' else 'current-password' }}" required minlength="{{ 8 if mode == 'register' else 1 }}">
         <button type="button" class="pwtoggle" aria-label="Показати пароль" aria-pressed="false" title="Показати пароль">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="eye" d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path class="slash" d="M4 20 20 4" stroke="currentColor" stroke-width="1.6"/></svg>
         </button>
