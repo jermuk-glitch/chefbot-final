@@ -576,3 +576,22 @@ details.debug:not([open]) { padding-top: 14px; padding-bottom: 14px; }
 /* назви страв у відповідях чату — посилання на рецепт */
 .msg .dish-link { color: var(--gold-ink); font-weight: 600; text-decoration: underline; text-decoration-color: rgba(176,141,87,.55); text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; }
 .msg .dish-link:hover { text-decoration-color: var(--gold-ink); }
+
+/* Меню тижня */
+.pagehead .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.menu-week { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.menu-day { margin: 0; padding: 18px; display: grid; gap: 12px; align-content: start; }
+.menu-day h3 { margin: 0; font-size: 1.35rem; }
+.menu-meal { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+.menu-meal .eyebrow { margin: 0; }
+.menu-dish { display: flex; gap: 10px; align-items: center; color: inherit; text-decoration: none; }
+.menu-dish b { font: 600 1.02rem/1.25 var(--serif); }
+.menu-dish:hover b { color: var(--gold-ink); }
+.menu-ph { width: 56px; height: 56px; border-radius: 12px; background: #1a1714 center/cover; flex: none; }
+.menu-meal form { margin: 0; }
+.menu-note { padding: 14px 18px; }
+/* Імпорт рецепта */
+.import-row { display: flex; gap: 8px; margin-top: 6px; }
+.import-row input { flex: 1; min-width: 0; }
+.import-ok { padding: 14px 18px; border-left: 3px solid var(--gold); }
+@media (max-width: 640px) { .import-row { flex-wrap: wrap; } .import-row .btn { width: 100%; } }

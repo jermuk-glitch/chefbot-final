@@ -26,6 +26,7 @@
   <nav id="mainnav">
     <a href="/chat" class="{{ 'active' if path == '/chat' }}">Чат</a>
     <a href="/recipes" class="{{ 'active' if path.startswith('/recipes') or path.startswith('/my-recipes') }}">Рецептурник</a>
+    <a href="/menu" class="{{ 'active' if path == '/menu' }}">Меню</a>
     <a href="/favorites" class="{{ 'active' if path == '/favorites' }}">♥ Улюблені</a>
     <a href="/cabinet" class="{{ 'active' if path in ('/cabinet', '/family') }}">Мій кабінет</a>
     <a href="/shopping" class="{{ 'active' if path == '/shopping' }}">Покупки</a>

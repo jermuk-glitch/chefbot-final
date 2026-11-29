@@ -497,3 +497,83 @@ def test_shared_key_cleanup():
         assert _clean_key(raw) == k
     assert _clean_key("AQ.Ab8RN6Lx_example-new-format.key1234") == "AQ.Ab8RN6Lx_example-new-format.key1234"
     assert _clean_key("") == ""
+
+
+# ── Меню тижня ───────────────────────────────────────────────────────────────
+def test_week_menu_safe_and_varied():
+    fam = [{"name": "Оля", "allergies": ["горіхи", "риба"], "vegetarian": False}]
+    days = kitchen.week_menu(kitchen.RECIPES, fam, {"diets": [], "dislikes": [], "max_minutes": "40"}, seed=7)
+    assert len(days) == 7 and all(d["lunch"] and d["dinner"] for d in days)
+    keys = [d[m] for d in days for m in ("lunch", "dinner")]
+    assert len(set(keys)) == len(keys)  # без повторів
+    by = {r["key"]: r for r in kitchen.RECIPES}
+    assert not any(kitchen.conflicts(by[k], fam) for k in keys)  # жодного алергену родини
+    assert all(by[d["lunch"]]["category"] == "Суп" for d in days)
+
+
+def test_menu_page_flow(browser):
+    name = uname()
+    browser.register(name)
+    page = browser.c.get("/menu").text
+    assert "Скласти меню на тиждень" in page
+    browser.c.post("/menu/new", data={"csrf": browser.csrf("/menu")})
+    page = browser.c.get("/menu").text
+    assert "Понеділок" in page and "Неділя" in page and "Усе меню в покупки" in page
+    browser.c.post("/menu/swap", data={"day": 0, "meal": "dinner", "csrf": browser.csrf("/menu")})
+    browser.c.post("/menu/shop", data={"csrf": browser.csrf("/menu")})
+    with SessionLocal() as s:
+        assert s.query(ShoppingItem).filter_by(user_id=user_id(name)).count() > 10
+
+
+def test_chat_plans_week_menu(browser):
+    browser.register(uname())
+    browser.set_key()
+    r = browser.chat("Склади меню на тиждень для родини").json()
+    assert "plan_week_menu" in r["tools"] and "Понеділок" in r["reply"] and "Неділя" in r["reply"]
+    assert "Понеділок" in browser.c.get("/menu").text
+
+
+def test_agent_has_menu_tool():
+    from app.agent import make_tools
+    names = [t.__name__ for t in make_tools(1)]
+    assert "plan_week_menu" in names and len(names) == 14
+
+
+# ── Імпорт рецепта за посиланням ─────────────────────────────────────────────
+SAMPLE_PAGE = """<html><head><script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"x"},
+ {"@type":["Recipe"],"name":"Пиріг з вишнями","description":"Літній пиріг.","totalTime":"PT1H10M","recipeYield":["8","8 порцій"],
+  "recipeIngredient":["Борошно — 300 г","2 яйця","200 г вишні","Волоські горіхи - 50 г","сіль за смаком"],
+  "recipeInstructions":[{"@type":"HowToSection","name":"Тісто","itemListElement":[{"@type":"HowToStep","text":"Змішайте борошно і яйця."}]},
+                        {"@type":"HowToStep","text":"Додайте вишні й&nbsp;горіхи, випікайте 40 хв."}]}]}
+</script></head><body></body></html>"""
+
+
+def test_import_parses_schema_recipe():
+    from app import importer
+    d = importer.parse_recipe(SAMPLE_PAGE)
+    assert d["name"] == "Пиріг з вишнями" and d["servings"] == 8 and d["time"] == "1 год 10 хв"
+    assert ["Борошно", "300 г"] in d["amounts"] and ["Вишні", "200 г"] in d["amounts"]
+    assert ["Волоські горіхи", "50 г"] in d["amounts"] and d["steps"][1].startswith("Додайте вишні й горіхи")
+    flags = kitchen.guess_flags(d)
+    assert flags["nuts"] and not flags["gluten_free"] and flags["vegetarian"]
+
+
+def test_import_refuses_private_and_bad_urls():
+    from app import importer
+    import pytest
+    for bad in ("ftp://example.com/x", "http://localhost:8000/", "http://127.0.0.1/", "http://10.0.0.5/", "не посилання"):
+        with pytest.raises(importer.ImportError_):
+            importer.fetch_html(bad)
+    with pytest.raises(importer.ImportError_):
+        importer.parse_recipe("<html>no recipe here</html>")
+
+
+def test_import_page_prefills_form(browser, monkeypatch):
+    from app import importer
+    monkeypatch.setattr(importer, "fetch_html", lambda url: SAMPLE_PAGE)
+    browser.register(uname())
+    page = browser.c.post("/my-recipes/import", data={"url": "https://example.com/pyrih",
+                                                       "csrf": browser.csrf("/my-recipes/new")}).text
+    assert "Рецепт прочитано" in page and "Пиріг з вишнями" in page and "Борошно — 300 г" in page
+    assert "горіхи" in page and 'name="nuts" checked' in page

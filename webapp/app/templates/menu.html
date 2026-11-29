@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Меню тижня · ChefBot{% endblock %}
+{% block content %}
+<div class="pagehead"><div><p class="eyebrow">Для всієї родини · на {{ servings }} порц.</p><h1>Меню <em>тижня</em></h1></div>
+  <div class="actions">
+    <form method="post" action="/menu/new"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn {{ 'ghost' if plan else 'gold' }}">{{ 'Скласти нове меню' if plan else 'Скласти меню на тиждень' }}</button></form>
+    {% if plan %}<form method="post" action="/menu/shop"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn gold">🛒 Усе меню в покупки</button></form>{% endif %}
+  </div></div>
+{% if added %}<p class="ok">Інгредієнти всіх страв тижня додано до <a href="/shopping">списку покупок</a>; однакові продукти зведено разом.</p>{% endif %}
+<section class="card menu-note">
+  <p class="small muted" style="margin:0">ChefBot добирає обід і вечерю на 7 днів лише зі страв, безпечних для всіх у
+  {% if family %}родині ({% for m in family %}{{ m.name }}{% if m.allergies %} — без: {{ m.allergies | join(', ') }}{% endif %}{{ '; ' if not loop.last }}{% endfor %}){% else %}вашому кабінеті{% endif %}{% if profile.diets %}, з урахуванням дієт: {{ profile.diets | join(', ') }}{% endif %}{% if profile.max_minutes %}; у будні — до {{ profile.max_minutes }} хв{% endif %}.
+  Страву не влаштовує — натисніть «↻ інша». Порції: <a href="/family">змінити в «Родині»</a>.</p>
+</section>
+{% if not plan %}
+<section class="card"><p>Меню ще не складено. Натисніть «Скласти меню на тиждень» — або попросіть у чаті: «Склади меню на тиждень для родини».</p></section>
+{% else %}
+<div class="menu-week">
+{% for d in days %}
+  <section class="card menu-day" id="d{{ d.i }}">
+    <h3>{{ d.day }}</h3>
+    {% for m in d.meals %}
+    <div class="menu-meal">
+      <p class="eyebrow">{{ m.label }}</p>
+      {% if m.r %}
+      <a class="menu-dish" href="/recipes/{{ m.r.key }}?servings={{ servings }}">
+        <span class="menu-ph" style="background-image:url('/static/img/{{ m.r.img or 'cover.jpg' }}')"></span>
+        <span><b>{{ m.r.name }}</b><br><span class="small muted">⏱ {{ m.r.time }}</span></span>
+      </a>
+      {% if m.r.conflicts %}<p class="alert small">⚠ {% for c in m.r.conflicts %}{{ c['хто'] }}: {{ c['що'] | join(', ') }}{{ '; ' if not loop.last }}{% endfor %} — замініть страву</p>{% endif %}
+      {% else %}<p class="small muted">Немає підхожої страви</p>{% endif %}
+      <form method="post" action="/menu/swap"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="day" value="{{ d.i }}"><input type="hidden" name="meal" value="{{ m.meal }}"><button class="link small">↻ інша</button></form>
+    </div>
+    {% endfor %}
+  </section>
+{% endfor %}
+</div>
+<form method="post" action="/menu/clear" onsubmit="return confirm('Очистити меню тижня?')" style="margin-top:8px"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link small">Очистити меню</button></form>
+{% endif %}
+{% endblock %}

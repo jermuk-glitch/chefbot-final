@@ -21,10 +21,10 @@ from sqlalchemy import delete, func, select
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import agent as cb_agent
-from . import kitchen
+from . import importer, kitchen
 from .db import (USER_TABLES, ChatMessage, Favorite, FamilyMember, OwnRecipe, SessionLocal, ShoppingItem, User,
-                 family_of, favorites_of, get_or_create_profile, init_db, own_recipes_of, profile_of, shopping_of,
-                 split_list)
+                 family_of, favorites_of, get_or_create_profile, init_db, menu_of, own_recipes_of, profile_of, save_menu,
+                 shopping_of, split_list)
 from .security import (APP_SECRET, HAS_ENCRYPTION_KEY, IS_DEV_SECRET, blind_index, decrypt_key, encrypt_key,
                        hash_password, mask_key, verify_password)
 
@@ -385,7 +385,26 @@ def recipe_shop(request: Request, key: str, servings: int = Form(0), csrf: str =
 
 @app.get("/my-recipes/new", response_class=HTMLResponse)
 def own_new_page(request: Request, user: User = Depends(require_user), error: str = ""):
-    return render(request, "own_recipe.html", categories=kitchen.CATEGORIES, error=error)
+    return render(request, "own_recipe.html", categories=kitchen.CATEGORIES, error=error, d=None, url="")
+
+
+@app.post("/my-recipes/import", response_class=HTMLResponse)
+def own_import(request: Request, url: str = Form(""), csrf: str = Form(None), user: User = Depends(require_user)):
+    """Імпорт за посиланням: чернетка заповнює форму, людина перевіряє й зберігає сама."""
+    check_csrf(request, csrf)
+    try:
+        d = importer.import_from_url(url)
+    except importer.ImportError_ as e:
+        return render(request, "own_recipe.html", categories=kitchen.CATEGORIES, error=str(e), d=None, url=url)
+    _, family, _, profile = user_pool(user.id)
+    draft = {**d, "ingredients": [a[0].lower() for a in d["amounts"]]}
+    flags = kitchen.guess_flags(draft)
+    draft.update(flags)
+    return render(request, "own_recipe.html", categories=kitchen.CATEGORIES, error="", url=url,
+                  d={**d, **flags, "allergens": kitchen.recipe_allergens(draft),
+                     "conflicts": kitchen.conflicts(draft, family, profile),
+                     "amounts_text": "\n".join(f"{a} — {q}" if q else a for a, q in d["amounts"]),
+                     "steps_text": "\n".join(d["steps"])})
 
 
 def _lines(text: str) -> list[str]:
@@ -524,6 +543,74 @@ def family_servings(request: Request, servings: int = Form(4), csrf: str = Form(
     with SessionLocal.begin() as s:
         s.get(User, user.id).default_servings = max(1, min(servings, 20))
     return redirect("/family?saved=1")
+
+
+# ── Тижневе меню ─────────────────────────────────────────────────────────────
+def menu_view(user: User) -> dict:
+    pool, family, favs, profile = user_pool(user.id)
+    with SessionLocal() as s:
+        plan = menu_of(s, user.id)
+    by_key = {r["key"]: r for r in pool}
+    days = []
+    for i, row in enumerate((plan or {}).get("days") or []):
+        meals = []
+        for meal, label in kitchen.MEALS.items():
+            r = by_key.get(row.get(meal) or "")
+            meals.append({"meal": meal, "label": label, "r": card(r, family, favs, profile) if r else None})
+        days.append({"i": i, "day": row.get("day", ""), "meals": meals})
+    return {"plan": plan, "days": days, "family": family, "profile": profile,
+            "servings": (plan or {}).get("servings") or user.default_servings}
+
+
+@app.get("/menu", response_class=HTMLResponse)
+def menu_page(request: Request, user: User = Depends(require_user), added: int = 0):
+    return render(request, "menu.html", added=added, **menu_view(user))
+
+
+@app.post("/menu/new")
+def menu_new(request: Request, csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    pool, family, _, profile = user_pool(user.id)
+    days = kitchen.week_menu(pool, family, profile, seed=secrets.randbits(32))
+    with SessionLocal.begin() as s:
+        save_menu(s, user.id, {"days": days, "servings": user.default_servings})
+    return redirect("/menu")
+
+
+@app.post("/menu/swap")
+def menu_swap(request: Request, day: int = Form(...), meal: str = Form(...), csrf: str = Form(None),
+              user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    if meal not in kitchen.MEALS:
+        raise HTTPException(status_code=400)
+    pool, family, _, profile = user_pool(user.id)
+    with SessionLocal.begin() as s:
+        plan = menu_of(s, user.id)
+        if plan and 0 <= day < len(plan.get("days") or []):
+            days = [dict(x) for x in plan["days"]]
+            days[day][meal] = kitchen.swap_dish(pool, family, profile, days, day, meal, seed=secrets.randbits(32))
+            save_menu(s, user.id, {**plan, "days": days})
+    return redirect(f"/menu#d{day}")
+
+
+@app.post("/menu/shop")
+def menu_shop(request: Request, csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    view = menu_view(user)
+    for d in view["days"]:
+        for m in d["meals"]:
+            if m["r"]:
+                cb_agent.add_recipe_to_shopping(user.id, m["r"], view["servings"])
+    return redirect("/menu?added=1")
+
+
+@app.post("/menu/clear")
+def menu_clear(request: Request, csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    with SessionLocal.begin() as s:
+        from .db import MenuPlan
+        s.execute(delete(MenuPlan).where(MenuPlan.user_id == user.id))
+    return redirect("/menu")
 
 
 # ── Покупки ──────────────────────────────────────────────────────────────────

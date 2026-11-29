@@ -23,7 +23,7 @@ from sqlalchemy import select
 
 from . import kitchen
 from .db import (ChatMessage, Favorite, FamilyMember, SessionLocal, ShoppingItem, User, family_of, favorites_of,
-                 get_or_create_profile, own_recipes_of, profile_of)
+                 get_or_create_profile, menu_of, own_recipes_of, profile_of, save_menu)
 
 HISTORY_MESSAGES = 12
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
@@ -77,7 +77,7 @@ def make_tools(user_id: int) -> list:
     прочитати чи змінити дані іншої людини."""
 
     def search_recipes(query: str = "", ingredients: list[str] | None = None, diets: list[Diet] | None = None) -> str:
-        """Шукає страви в базі ChefBot (33 перевірені рецепти + власні рецепти користувача).
+        """Шукає страви в базі ChefBot (перевірені рецепти бази + власні рецепти користувача).
         Викликай для БУДЬ-ЯКОГО запиту «що приготувати», «дай рецепт», «що зробити з…».
         Результат уже відфільтровано за алергіями родини: небезпечні страви — у полі excluded_for_family.
 
@@ -163,6 +163,31 @@ def make_tools(user_id: int) -> list:
         _, pool, _ = _context(user_id)
         r = kitchen.find_recipe(dish, pool) if dish else None
         return _dump(kitchen.table_style(r, mood or dish))
+
+    def plan_week_menu(new: bool = True) -> str:
+        """Меню на тиждень для родини: обід і вечеря на 7 днів лише зі страв, безпечних для всіх
+        (алергії родини, дієти й «не люблю» перевіряє код). Меню зберігається на сторінці «Меню тижня» (/menu),
+        звідти все меню можна одним кліком додати в покупки.
+
+        Args:
+            new: True — скласти нове меню; False — показати збережене.
+        Returns:
+            JSON: дні з назвами страв для обіду й вечері, кількість порцій, посилання на сторінку.
+        """
+        import secrets as _secrets
+        family, pool, profile = _context(user_id)
+        with SessionLocal.begin() as s:
+            plan = menu_of(s, user_id)
+            if new or not plan:
+                u = s.get(User, user_id)
+                plan = {"days": kitchen.week_menu(pool, family, profile, seed=_secrets.randbits(32)),
+                        "servings": (u.default_servings if u else 4)}
+                save_menu(s, user_id, plan)
+        names = {r["key"]: r["name"] for r in pool}
+        days = [{"день": d["day"], "обід": names.get(d.get("lunch"), "—"), "вечеря": names.get(d.get("dinner"), "—")}
+                for d in plan["days"]]
+        return _dump({"меню": days, "порцій": plan.get("servings"), "сторінка": "/menu",
+                      "примітка": "Усі страви безпечні для родини; замінити страву чи додати все в покупки — на сторінці «Меню тижня»."})
 
     def get_nutrition(dish: str) -> str:
         """Калорійність і БЖВ на одну порцію страви з бази — оцінка кодом за таблицею продуктів.
@@ -259,7 +284,7 @@ def make_tools(user_id: int) -> list:
         return _dump({"favorites": [{"name": r["name"], "time": r.get("time")} for r in pool if r["key"] in keys]})
 
     return [search_recipes, get_recipe, convert_units, find_substitute, get_sauce, pair_drinks, table_setting,
-            get_nutrition, add_to_shopping, save_family_member, save_preferences, add_favorite, list_favorites]
+            plan_week_menu, get_nutrition, add_to_shopping, save_family_member, save_preferences, add_favorite, list_favorites]
 
 
 def add_recipe_to_shopping(user_id: int, r: dict, servings: int | None = None) -> dict:
@@ -295,7 +320,7 @@ INSTRUCTIONS = [
     "Будь-які міри, грами, градуси — лише через convert_units. «Склянка» (250 мл) і «cup» (240 мл) — різні міри, передавай одиницю дослівно.",
     "Якщо інструмент повернув «невідомо» чи помилку — скажи це і порадь, що робити (наприклад, зважити). НЕ додавай власних цифр «зазвичай…».",
     "Замінники — лише з find_substitute, з пропорцією і впливом; не пропонуй варіант, який не підходить до цієї страви.",
-    "Калорії — лише з get_nutrition і завжди зі словом «оцінка». Соуси — get_sauce. Напої — pair_drinks (до вина — wine_first=true), завжди з безалкогольним варіантом. Стиль столу й сервірування — table_setting.",
+    "Калорії — лише з get_nutrition і завжди зі словом «оцінка». Соуси — get_sauce. Напої — pair_drinks (до вина — wine_first=true), завжди з безалкогольним варіантом. Стиль столу й сервірування — table_setting. Меню на тиждень — plan_week_menu (назви страв бери лише з його результату).",
     "Покупки — add_to_shopping. Не кажи «додала», якщо інструмент не повернув items_added > 0.",
     "Постійні алергії чи вегетаріанство членів родини зберігай через save_family_member. Профіль родини нижче — враховуй його завжди.",
     "Особистий профіль користувача (дієти, що не любить, рівень, час) — нижче. search_recipes уже відсіює страви, що не відповідають дієтам, і перелічує їх у excluded_for_family. Постійні дієти й «не люблю» зберігай через save_preferences; разову дієту передавай у diets пошуку.",

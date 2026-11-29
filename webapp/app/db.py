@@ -167,7 +167,15 @@ class ChatMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 
-USER_TABLES = (ChatMessage, ShoppingItem, OwnRecipe, Favorite, FamilyMember, Profile)
+class MenuPlan(Base):
+    """Тижневе меню родини: 7 днів × обід і вечеря (ключі рецептів), зашифровано як і решта даних."""
+    __tablename__ = "menus"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    data: Mapped[dict] = mapped_column(EncJSON)  # {"days": [{"day": "Пн", "lunch": "r12", "dinner": "r09"}], "servings": 4}
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+
+USER_TABLES = (ChatMessage, ShoppingItem, OwnRecipe, Favorite, FamilyMember, Profile, MenuPlan)
 
 
 def profile_of(session, user_id: int) -> dict:
@@ -193,6 +201,19 @@ def init_db():
     if insp.has_table("users") and "username_hash" not in {c["name"] for c in insp.get_columns("users")}:
         raise RuntimeError("База створена іншою версією застосунку. Локально видаліть chefbot.db і перезапустіть.")
     Base.metadata.create_all(engine)
+
+
+def menu_of(session, user_id: int) -> dict | None:
+    m = session.get(MenuPlan, user_id)
+    return dict(m.data) if m and m.data else None
+
+
+def save_menu(session, user_id: int, data: dict) -> None:
+    m = session.get(MenuPlan, user_id)
+    if m is None:
+        session.add(MenuPlan(user_id=user_id, data=data))
+    else:
+        m.data = data
 
 
 def family_of(session, user_id: int) -> list[dict]:

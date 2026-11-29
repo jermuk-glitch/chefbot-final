@@ -62,6 +62,9 @@ def scripted_model(body: dict) -> dict:
             return _reply_text(f"Раджу {res.get('name')}.")
         if name == "pair_drinks":
             return _reply_text("До страви: " + ", ".join(f"{d['name']} ({d['temp']})" for d in res.get("drinks", [])))
+        if name == "plan_week_menu":
+            days = res.get("меню", [])
+            return _reply_text("Меню на тиждень:\n" + "\n".join(f"- {d['день']}: {d['обід']}, {d['вечеря']}" for d in days))
         if name == "get_nutrition":
             return _reply_text(f"Оцінка: ≈ {res.get('kcal')} ккал на порцію.")
         if name == "add_to_shopping":
@@ -78,6 +81,8 @@ def scripted_model(body: dict) -> dict:
 
     user = _text(parts)
     low = user.lower()
+    if "меню на тиждень" in low:
+        return _reply_call("plan_week_menu", {"new": True})
     if "MOCK_FAKE_SHOP" in user:
         return _reply_text("Додала все до списку покупок!")
     if "MOCK_ALLERGEN" in user:

@@ -3,20 +3,31 @@
 {% block mainclass %}page narrow{% endblock %}
 {% block content %}
 <p class="eyebrow">Мої рецепти</p><h1>Додати <em>свій рецепт</em></h1>
-{% if error %}<p class="alert">{{ error }}</p>{% endif %}
-<form method="post" class="card form">
+<form method="post" action="/my-recipes/import" class="card form import-box">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label>Назва<input name="name" required maxlength="120" placeholder="Бабусині вареники з вишнями"></label>
-  <label>Короткий опис<input name="description" maxlength="300"></label>
-  <div class="grid2"><label>Час<input name="time" placeholder="40 хв"></label><label>Порцій<input name="servings" type="number" min="1" max="40" value="4"></label></div>
-  <label>Інгредієнти — кожен з нового рядка у форматі «продукт — кількість»<textarea name="amounts" rows="6" required placeholder="Борошно — 300 г&#10;Вишні — 400 г&#10;Цукор — 2 ст. л."></textarea></label>
-  <label>Кроки — кожен з нового рядка<textarea name="steps" rows="6" required></textarea></label>
+  <label>Імпорт за посиланням — вставте адресу сторінки з рецептом
+    <span class="import-row"><input name="url" type="url" required value="{{ url }}" placeholder="https://… сторінка з рецептом" inputmode="url"><button class="btn gold">Імпортувати</button></span></label>
+  <p class="muted small" style="margin:0">ChefBot прочитає назву, інгредієнти, кроки, час і порції з розмітки сторінки (її мають більшість кулінарних сайтів), позначить алергени й заповнить форму нижче. Перевірте й натисніть «Зберегти».</p>
+</form>
+{% if error %}<p class="alert">{{ error }}</p>{% endif %}
+{% if d %}<div class="card import-ok">
+  <p style="margin:0"><b>Рецепт прочитано.</b> Перевірте дані нижче — особливо кількості й позначки — і натисніть «Зберегти».</p>
+  <p class="small" style="margin:6px 0 0">Алергени за інгредієнтами: {% if d.allergens %}{% for a in d.allergens %}<span class="tag bad">{{ a }}</span> {% endfor %}{% else %}не знайдено{% endif %}</p>
+  {% if d.conflicts %}<p class="alert small" style="margin:8px 0 0">⚠ Не підходить: {% for c in d.conflicts %}{{ c['хто'] }} — {{ c['що'] | join(', ') }}{{ '; ' if not loop.last }}{% endfor %}. Рецепт збережеться, але в підбірках і меню для родини його не буде.</p>{% endif %}
+</div>{% endif %}
+<form method="post" action="/my-recipes/new" class="card form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Назва<input name="name" required maxlength="120" placeholder="Бабусині вареники з вишнями" value="{{ d.name if d else '' }}"></label>
+  <label>Короткий опис<input name="description" maxlength="300" value="{{ d.description if d else '' }}"></label>
+  <div class="grid2"><label>Час<input name="time" placeholder="40 хв" value="{{ d.time if d else '' }}"></label><label>Порцій<input name="servings" type="number" min="1" max="40" value="{{ d.servings if d else 4 }}"></label></div>
+  <label>Інгредієнти — кожен з нового рядка у форматі «продукт — кількість»<textarea name="amounts" rows="{{ 10 if d else 6 }}" required placeholder="Борошно — 300 г&#10;Вишні — 400 г&#10;Цукор — 2 ст. л.">{{ d.amounts_text if d else '' }}</textarea></label>
+  <label>Кроки — кожен з нового рядка<textarea name="steps" rows="{{ 10 if d else 6 }}" required>{{ d.steps_text if d else '' }}</textarea></label>
   <div class="checks">
-    <label class="check"><input type="checkbox" name="vegetarian"> вегетаріанське</label>
-    <label class="check"><input type="checkbox" name="gluten_free"> без глютену</label>
-    <label class="check"><input type="checkbox" name="nuts"> містить горіхи</label>
+    <label class="check"><input type="checkbox" name="vegetarian" {{ 'checked' if d and d.vegetarian }}> вегетаріанське</label>
+    <label class="check"><input type="checkbox" name="gluten_free" {{ 'checked' if d and d.gluten_free }}> без глютену</label>
+    <label class="check"><input type="checkbox" name="nuts" {{ 'checked' if d and d.nuts }}> містить горіхи</label>
   </div>
   <button class="btn">Зберегти</button>
-  <p class="muted small">Рецепт бачите лише ви. ChefBot знайде його в чаті, перерахує порції й додасть продукти в покупки.</p>
+  <p class="muted small">Рецепт бачите лише ви. ChefBot знайде його в чаті, перерахує порції, додасть у меню тижня й продукти в покупки.</p>
 </form>
 {% endblock %}
