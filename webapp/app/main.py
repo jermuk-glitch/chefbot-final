@@ -31,7 +31,14 @@ from .security import (APP_SECRET, HAS_ENCRYPTION_KEY, IS_DEV_SECRET, blind_inde
 BASE_DIR = Path(__file__).parent
 MAX_MESSAGE_CHARS = 2000
 # Спільний ключ ChefBot: людина без власного ключа може одразу спробувати чат — з денним лімітом.
-SHARED_KEY = (os.getenv("CHEFBOT_SHARED_KEY") or "").strip().strip("\"'").strip()  # без пробілів і лапок, якщо їх вставили разом із ключем
+def _clean_key(raw: str) -> str:
+    """Ключ зі змінної середовища: прибирає пробіли, лапки, «НАЗВА=» і зайвий текст навколо самого ключа."""
+    raw = (raw or "").strip()
+    m = re.search(r"AIza[0-9A-Za-z_\-]{30,}|AQ\.[0-9A-Za-z_.\-]{10,}", raw)
+    return m.group(0) if m else raw.strip("\"' ")
+
+
+SHARED_KEY = _clean_key(os.getenv("CHEFBOT_SHARED_KEY", ""))
 SHARED_DAILY = max(1, int(os.getenv("CHEFBOT_SHARED_DAILY", "30") or 30))
 
 
@@ -55,6 +62,12 @@ AISTUDIO_KEYS_URL = "https://aistudio.google.com/api-keys"
 
 @asynccontextmanager
 async def lifespan(_app):
+    # діагностика без розкриття ключа: лише чи задано, формат і довжина (видно в логах Render)
+    if SHARED_KEY:
+        shape = "AIza…" if SHARED_KEY.startswith("AIza") else "AQ.…" if SHARED_KEY.startswith("AQ.") else "невідомий формат"
+        print(f"[ChefBot] Спільний ключ: задано, {shape}, {len(SHARED_KEY)} симв.; ліміт {SHARED_DAILY}/день", flush=True)
+    else:
+        print("[ChefBot] Спільний ключ не задано: чат лише з власним ключем користувача", flush=True)
     if os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RENDER"):  # на хостингу без секретів не стартуємо
         if IS_DEV_SECRET:
             raise RuntimeError("Задайте змінну APP_SECRET на хостингу: без неї сесії не захищені.")

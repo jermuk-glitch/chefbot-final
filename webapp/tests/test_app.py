@@ -488,3 +488,12 @@ def test_friendly_error_free_tier_unavailable():
     from app.agent import friendly_error
     msg = friendly_error("403 PERMISSION_DENIED The Gemini API free tier is not available for this project. Please set up billing")
     assert "безкоштовний рівень" in msg and "іншому проєкті" in msg
+
+
+def test_shared_key_cleanup():
+    from app.main import _clean_key
+    k = "AIza" + "B" * 35
+    for raw in (k, f" {k} ", f'"{k}"', f"CHEFBOT_SHARED_KEY={k}", f"GEMINI_API_KEY: {k}\n"):
+        assert _clean_key(raw) == k
+    assert _clean_key("AQ.Ab8RN6Lx_example-new-format.key1234") == "AQ.Ab8RN6Lx_example-new-format.key1234"
+    assert _clean_key("") == ""
