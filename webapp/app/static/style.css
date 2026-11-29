@@ -274,15 +274,15 @@ a.dish { color: var(--gold-ink, #8a6a1f); text-decoration: underline; text-decor
 
 /* М'які краї переходу фото → мармур на головній */
 .authhero {
-  -webkit-mask-image: linear-gradient(to right, #000 78%, transparent 100%), linear-gradient(to bottom, #000 90%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%), linear-gradient(to bottom, #000 95%, transparent 100%);
   -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to right, #000 78%, transparent 100%), linear-gradient(to bottom, #000 90%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 88%, transparent 100%), linear-gradient(to bottom, #000 95%, transparent 100%);
   mask-composite: intersect;
 }
 @media (max-width: 900px) {
   .authhero {
-    padding-bottom: 64px;
-    -webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent 100%);
-    mask-image: linear-gradient(to bottom, #000 82%, transparent 100%);
+    padding-bottom: 48px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 90%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 90%, transparent 100%);
   }
 }
