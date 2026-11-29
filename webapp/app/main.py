@@ -224,6 +224,9 @@ def chat_page(request: Request, user: User = Depends(require_user), ready: int =
                   ready=ready, added=added, **chat_mood(user))
 
 
+FEATURED_KEY = "r09"  # страва на головній за замовчуванням — паста з креветками у вершковому соусі
+
+
 def chat_mood(user: User) -> dict:
     """Привітання за часом доби (Київ) і три страви «на зараз» з фото — без конфліктів з дієтами й алергіями."""
     import random
@@ -254,6 +257,8 @@ def chat_mood(user: User) -> dict:
             "cats": sorted({b["cat"] for b in book if b["cat"]}), "family_n": len(family),
             "tips": tips, "tip_start": tip_start, "season": season, "oven": oven,
             "conv": {"vol": kitchen.VOLUME_ML, "mass": kitchen.MASS_G, "dens": kitchen.DENSITY},
+            "first_key": next((b["key"] for b in book if b["key"] == FEATURED_KEY and not b.get("conflicts")),
+                              picks[0]["key"] if picks else ""),
             "picks": [{"key": r["key"], "name": r["name"], "img": r["img"], "time": r.get("time", ""),
                        "kcal": (kitchen.nutrition(r) or {}).get("kcal")} for r in picks],
             "moods": list(kitchen.COLLECTIONS)}

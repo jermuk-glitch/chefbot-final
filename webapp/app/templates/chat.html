@@ -140,7 +140,7 @@
 <script type="application/json" id="book-data">{{ book | tojson }}</script>
 <script type="application/json" id="tips-data">{{ tips | tojson }}</script>
 <script type="application/json" id="conv-data">{{ conv | tojson }}</script>
-<script>window.HOME = {familyN: {{ family_n }}, moment: {{ moment | tojson }}, firstKey: {{ (picks[0].key if picks else '') | tojson }}, tipStart: {{ tip_start }}};</script>
+<script>window.HOME = {familyN: {{ family_n }}, moment: {{ moment | tojson }}, firstKey: {{ first_key | tojson }}, tipStart: {{ tip_start }}};</script>
 {% endblock %}
 {% block scripts %}
 <script src="/static/home.js"></script>

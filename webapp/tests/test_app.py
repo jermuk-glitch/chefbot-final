@@ -475,3 +475,8 @@ def test_kitchen_friendly_rounding():
     assert kitchen.scale_qty("2 шт (100 г)", 0.5) == "1 шт (50 г)"
     assert kitchen.scale_qty("250 г", 0.5) == "125 г"
     assert all(r.get("amounts") for r in kitchen.RECIPES)  # кількості є в усіх рецептах
+
+
+def test_home_featured_dish_is_shrimp_pasta(browser):
+    browser.register(uname())
+    assert 'firstKey: "r09"' in browser.c.get("/chat").text
