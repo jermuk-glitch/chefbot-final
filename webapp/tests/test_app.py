@@ -432,7 +432,7 @@ def test_help_page_has_substitutes(browser):
 def test_chat_hero_with_picks(browser):
     browser.register(uname())
     html = browser.c.get("/chat").text
-    assert "chathero" in html and "у кожній страві" in html
+    assert "chathero" in html and "розкіш корисного" in html
     assert 'class="ch-pick"' not in html and "welcome" in html
 
 
