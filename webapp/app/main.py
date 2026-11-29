@@ -31,7 +31,7 @@ from .security import (APP_SECRET, HAS_ENCRYPTION_KEY, IS_DEV_SECRET, blind_inde
 BASE_DIR = Path(__file__).parent
 MAX_MESSAGE_CHARS = 2000
 # Спільний ключ ChefBot: людина без власного ключа може одразу спробувати чат — з денним лімітом.
-SHARED_KEY = (os.getenv("CHEFBOT_SHARED_KEY") or "").strip()
+SHARED_KEY = (os.getenv("CHEFBOT_SHARED_KEY") or "").strip().strip("\"'").strip()  # без пробілів і лапок, якщо їх вставили разом із ключем
 SHARED_DAILY = max(1, int(os.getenv("CHEFBOT_SHARED_DAILY", "30") or 30))
 
 
