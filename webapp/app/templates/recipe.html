@@ -31,7 +31,9 @@
   <section class="card">
     <p class="eyebrow">Інгредієнти · на {{ data.servings }} порц.{% if data.servings != data.base_servings %} (у базі — {{ data.base_servings }}){% endif %}</p>
     {% if data.amounts %}
-    <ul class="ing">{% for a in data.amounts %}<li><span>{{ a[0] }}</span><b>{{ a[1] }}</b></li>{% endfor %}</ul>
+    <ul class="ing">{% for a in data.amounts %}<li{% if subs.get(a[0]) %} class="has-sub"{% endif %}><span>{{ a[0] }}</span><b>{{ a[1] }}</b>{% if subs.get(a[0]) %}
+      <details class="sub-d"><summary>немає? чим замінити</summary>{% for x in subs[a[0]] %}<p><b>{{ x["замінник"] }}</b> — {{ x["пропорція"] }}. Підходить: {{ x["підходить"] }}.{% if x["вплив"] and x["вплив"] != "—" %} Нюанс: {{ x["вплив"] }}.{% endif %}</p>{% endfor %}</details>{% endif %}</li>{% endfor %}</ul>
+    {% if subs.values()|select|list %}<p class="muted small">Немає якогось продукту — натисніть «немає? чим замінити» біля нього.</p>{% endif %}
     {% else %}
     <ul class="ing">{% for a in data.ingredients or [] %}<li><span>{{ a }}</span><b>—</b></li>{% endfor %}</ul>
     <p class="muted small">Точних кількостей для цієї страви в базі немає.</p>

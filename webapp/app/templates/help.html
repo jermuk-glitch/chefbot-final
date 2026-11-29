@@ -26,7 +26,7 @@
     {% for r in showcase %}
     <button type="button" class="rcard sc-card" data-i="{{ loop.index0 }}" data-cat="{{ r.cat }}">
       {% if r.img %}<div class="ph" style="background-image:url('/static/img/{{ r.img }}')"></div>{% endif %}
-      <div class="body"><span class="cat">{{ r.cat }}</span><h3>{{ r.name }}</h3>
+      <div class="body"><span class="cat">{{ r.cat }}</span><h3 class="dishname">{{ r.name }}</h3>
         <span class="meta">⏱ {{ r.time }} · {{ r.servings }} порц.{% if r.kcal %} · {{ r.kcal.kcal }} ккал{% endif %}</span></div>
     </button>
     {% endfor %}
@@ -39,43 +39,97 @@
   <div class="sc-body">
     <span class="cat" id="sc-cat"></span><h2 id="sc-name"></h2>
     <p class="muted" id="sc-desc"></p>
-    <p class="meta" id="sc-meta"></p>
+    <div class="sc-row">
+      <span class="meta" id="sc-time"></span>
+      <span class="sc-serv">Порцій: <button type="button" class="sc-step" data-d="-1" aria-label="Менше">−</button><b id="sc-n"></b><button type="button" class="sc-step" data-d="1" aria-label="Більше">+</button></span>
+    </div>
     <h3>Що потрібно</h3>
     <ul class="sc-ing" id="sc-ing"></ul>
     <p id="sc-kcal" class="small"></p>
     <p id="sc-all" class="small"></p>
     <p id="sc-diets" class="small"></p>
-    <p><a class="btn gold" id="sc-open" href="#">Повний рецепт і приготування</a></p>
-    <p class="muted small" id="sc-note"></p>
+    <h3>Приготування</h3>
+    <ol class="sc-steps" id="sc-steps"></ol>
+    <p id="sc-drinks" class="small muted"></p>
+    {% if user %}
+    <div class="sc-actions">
+      <form method="post" id="sc-shop"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="servings" id="sc-shop-n"><button class="btn gold">🛒 В покупки</button></form>
+      <form method="post" id="sc-fav"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" id="sc-fav-back"><button class="btn ghost">♡ В улюблені</button></form>
+      <a class="btn ghost" id="sc-open" href="#">Відкрити в рецептурнику</a>
+    </div>
+    {% else %}
+    <p class="sc-actions"><a class="btn gold" href="/register">Створити кабінет</a></p>
+    <p class="muted small">У кабінеті можна додати страву в покупки, улюблені й меню та врахувати алергії родини.</p>
+    {% endif %}
   </div>
 </dialog>
 <script type="application/json" id="sc-data">{{ showcase | tojson }}</script>
 <script>
-(() => {
+document.addEventListener('DOMContentLoaded', () => {
   const D = JSON.parse(document.getElementById('sc-data').textContent);
+  const byKey = Object.fromEntries(D.map((r, i) => [r.key, i]));
   const dlg = document.getElementById('sc-dlg'), $ = id => document.getElementById(id);
-  const loggedIn = {{ 'true' if user else 'false' }};
+  const FR = {'½': .5, '¼': .25, '¾': .75, '⅓': 1/3, '⅔': 2/3};
+  const fmt = v => { const r = v >= 100 ? Math.round(v / 10) * 10 : v >= 10 ? Math.round(v) : Math.round(v * 10) / 10; return Number.isInteger(r) ? String(r) : String(r).replace('.', ','); };
+  function scale(q, k) {
+    if (!q || k === 1) return q;
+    return q.replace(/^(\d+)?\s*([½¼¾⅓⅔])|^(\d+(?:[.,]\d+)?)/, (m, a, f, n) => {
+      const v = n ? parseFloat(n.replace(',', '.')) : (+(a || 0) + FR[f]);
+      return fmt(v * k);
+    });
+  }
+  let cur = null, n = 0;
+  function drawIng() {
+    const r = D[cur], k = n / r.servings, ul = $('sc-ing'); ul.textContent = '';
+    r.amounts.forEach(([name, q], j) => { const li = document.createElement('li'); const b = document.createElement('span'); b.textContent = name;
+      const s = document.createElement('span'); s.className = 'q'; s.textContent = scale(q, k); li.append(b, s);
+      const subs = (r.subs || {})[j];
+      if (subs && subs.length) {
+        const t = document.createElement('button'); t.type = 'button'; t.className = 'sub-t'; t.textContent = 'немає? чим замінити';
+        const box = document.createElement('div'); box.className = 'sub-box'; box.hidden = true;
+        subs.forEach(x => { const p = document.createElement('p'); const strong = document.createElement('b'); strong.textContent = x['замінник'];
+          p.append(strong, document.createTextNode(` — ${x['пропорція']}. Підходить: ${x['підходить']}. ${x['вплив'] && x['вплив'] !== '—' ? 'Нюанс: ' + x['вплив'] + '.' : ''}`)); box.append(p); });
+        t.addEventListener('click', () => { box.hidden = !box.hidden; t.classList.toggle('on', !box.hidden); });
+        li.classList.add('has-sub'); li.append(t, box);
+      }
+      ul.append(li); });
+    $('sc-n').textContent = n;
+    if ($('sc-shop-n')) $('sc-shop-n').value = n;
+  }
+  function openRecipe(i) {
+    const r = D[i]; cur = i; n = r.servings || 4;
+    $('sc-ph').style.backgroundImage = r.img ? `url('/static/img/${r.img}')` : 'none';
+    $('sc-cat').textContent = r.cat; $('sc-name').textContent = r.name; $('sc-desc').textContent = r.desc;
+    $('sc-time').textContent = `⏱ ${r.time}`;
+    drawIng();
+    $('sc-kcal').textContent = r.kcal ? `На порцію ≈ ${r.kcal.kcal} ккал · білки ${r.kcal.p} г · жири ${r.kcal.f} г · вуглеводи ${r.kcal.c} г (оцінка)` : '';
+    $('sc-all').textContent = r.allergens.length ? `Алергени: ${r.allergens.join(', ')}` : 'Основних алергенів немає';
+    $('sc-diets').textContent = r.diets.length ? `Підходить для дієт: ${r.diets.join(', ')}` : '';
+    const ol = $('sc-steps'); ol.textContent = '';
+    r.steps.forEach(t => { const li = document.createElement('li'); li.textContent = t; ol.append(li); });
+    $('sc-drinks').textContent = r.drinks && r.drinks.length ? `До страви пасує: ${r.drinks.join(', ')}` : '';
+    if ($('sc-shop')) { $('sc-shop').action = `/recipes/${r.key}/shop`; $('sc-fav').action = `/recipes/${r.key}/favorite`;
+      $('sc-fav-back').value = `/help#${r.key}`; $('sc-open').href = `/recipes/${r.key}`; }
+    if (location.hash !== '#' + r.key) history.replaceState(null, '', '#' + r.key);
+    dlg.scrollTop = 0;
+    if (!dlg.open) dlg.showModal();
+  }
+  document.querySelectorAll('.sc-step').forEach(b => b.addEventListener('click', () => { n = Math.max(1, Math.min(40, n + +b.dataset.d)); drawIng(); }));
   document.querySelectorAll('#sc-pills .pill').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll('#sc-pills .pill').forEach(x => x.classList.toggle('on', x === b));
     document.querySelectorAll('.sc-card').forEach(c => { c.hidden = !!b.dataset.cat && c.dataset.cat !== b.dataset.cat; });
   }));
-  document.querySelectorAll('.sc-card').forEach(c => c.addEventListener('click', () => {
-    const r = D[+c.dataset.i];
-    $('sc-ph').style.backgroundImage = r.img ? `url('/static/img/${r.img}')` : 'none';
-    $('sc-cat').textContent = r.cat; $('sc-name').textContent = r.name; $('sc-desc').textContent = r.desc;
-    $('sc-meta').textContent = `⏱ ${r.time} · на ${r.servings} порц.`;
-    const ul = $('sc-ing'); ul.textContent = '';
-    r.amounts.forEach(([n, q]) => { const li = document.createElement('li'); const b = document.createElement('span'); b.textContent = n; const s = document.createElement('span'); s.className = 'q'; s.textContent = q; li.append(b, s); ul.append(li); });
-    $('sc-kcal').textContent = r.kcal ? `На порцію ≈ ${r.kcal.kcal} ккал · білки ${r.kcal.p} г · жири ${r.kcal.f} г · вуглеводи ${r.kcal.c} г (оцінка)` : '';
-    $('sc-all').textContent = r.allergens.length ? `Алергени: ${r.allergens.join(', ')}` : 'Основних алергенів немає';
-    $('sc-diets').textContent = r.diets.length ? `Підходить для дієт: ${r.diets.join(', ')}` : '';
-    $('sc-open').href = loggedIn ? `/recipes/${r.key}` : '/register';
-    $('sc-note').textContent = loggedIn ? '' : 'Кроки приготування, перерахунок порцій і покупки — у вашому кабінеті після реєстрації.';
-    dlg.showModal();
-  }));
-  dlg.querySelector('.sc-close').addEventListener('click', () => dlg.close());
-  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
-})();
+  document.querySelectorAll('.sc-card').forEach(c => c.addEventListener('click', () => openRecipe(+c.dataset.i)));
+  document.querySelectorAll('[data-open]').forEach(a => a.addEventListener('click', e => {
+    const i = byKey[a.dataset.open]; if (i === undefined) return; e.preventDefault(); openRecipe(i); }));
+  const close = () => { dlg.close(); };
+  dlg.addEventListener('close', () => { if (/^#r\d+$/.test(location.hash)) history.replaceState(null, '', '#menu'); });
+  dlg.querySelector('.sc-close').addEventListener('click', close);
+  dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
+  const fromHash = () => { const h = location.hash.slice(1); if (byKey[h] !== undefined && cur !== byKey[h] || (byKey[h] !== undefined && !dlg.open)) openRecipe(byKey[h]); };
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+});
 </script>
 
 <section class="card" id="start"><h2>1. Перший вхід</h2>
@@ -127,16 +181,16 @@
 <div class="table-wrap"><table class="help-table">
   <thead><tr><th>Що потрібно</th><th>Приклад запиту</th></tr></thead>
   <tbody>
-    <tr><td>Рецепт</td><td>«Дай рецепт лагману»</td></tr>
+    <tr><td>Рецепт</td><td>«Дай рецепт <a href="#r50" data-open="r50" class="dish">лагману</a>»</td></tr>
     <tr><td>Що приготувати з того, що є</td><td>«У мене є курка, броколі й вершки»</td></tr>
-    <tr><td>Перерахунок порцій</td><td>«Сирники на 8 порцій»</td></tr>
+    <tr><td>Перерахунок порцій</td><td>«<a href="#r29" data-open="r29" class="dish">Сирники</a> на 8 порцій»</td></tr>
     <tr><td>Міри</td><td>«Скільки грамів у 2 склянках борошна?», «350 F — це скільки °C?»</td></tr>
     <tr><td>Заміна продукту</td><td>«Чим замінити яйця в сирниках?»</td></tr>
-    <tr><td>Калорії та БЖВ</td><td>«Скільки калорій у порції плову?»</td></tr>
+    <tr><td>Калорії та БЖВ</td><td>«Скільки калорій у порції <a href="#r60" data-open="r60" class="dish">плову</a>?»</td></tr>
     <tr><td>Соус і напій</td><td>«Який соус до курки?», «Що випити до лосося?»</td></tr>
     <tr><td>Разова дієта</td><td>«Хочу щось легке, до 450 ккал»</td></tr>
-    <tr><td>Покупки</td><td>«Додай харчо в покупки на 6 порцій»</td></tr>
-    <tr><td>Улюблене</td><td>«Додай долму в улюблені»</td></tr>
+    <tr><td>Покупки</td><td>«Додай <a href="#r52" data-open="r52" class="dish">харчо</a> в покупки на 6 порцій»</td></tr>
+    <tr><td>Улюблене</td><td>«Додай <a href="#r72" data-open="r72" class="dish">долму</a> в улюблені»</td></tr>
   </tbody>
 </table></div>
 <p class="muted small">Бот пам'ятає поточну розмову — можна уточнювати: «а на половину?». <b>Очистити історію</b> починає розмову заново. Число, позначене ⚠, не знайдено в перевірених даних — не покладайтеся на нього.</p>

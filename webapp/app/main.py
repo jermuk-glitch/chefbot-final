@@ -253,7 +253,8 @@ def recipe_page(request: Request, key: str, user: User = Depends(require_user), 
         raise HTTPException(status_code=404, detail="Рецепт не знайдено")
     n = max(1, min(servings or kitchen.base_servings(r), 40))
     data = kitchen.scaled(r, n)
-    return render(request, "recipe.html", r=card(r, family, favs, profile), data=data, nut=kitchen.nutrition(r),
+    subs = {a[0]: kitchen.ingredient_subs(a[0]) for a in (data.get("amounts") or [])}
+    return render(request, "recipe.html", r=card(r, family, favs, profile), data=data, nut=kitchen.nutrition(r), subs=subs,
                   drinks=kitchen.drinks_for(r), added=added, family=family)
 
 
@@ -473,9 +474,12 @@ def help_page(request: Request):
         showcase.append({
             "key": r["key"], "name": r["name"], "img": r.get("img"), "cat": r.get("category", ""),
             "time": r.get("time", ""), "servings": r.get("servings"), "desc": r.get("description", ""),
-            "amounts": r.get("amounts") or [[i, ""] for i in r.get("ingredients", [])],
+            "amounts": (am := r.get("amounts") or [[i, ""] for i in r.get("ingredients", [])]),
+            "subs": {j: sb for j, a in enumerate(am) if (sb := kitchen.ingredient_subs(a[0]))},
             "allergens": kitchen.recipe_allergens(r), "diets": kitchen.fits_diets(r),
             "kcal": n and {"kcal": n["kcal"], "p": n["protein_g"], "f": n["fat_g"], "c": n["carbs_g"]},
+            "steps": r.get("steps", []),
+            "drinks": [d.get("name") for d in (kitchen.drinks_for(r) or [])[:3] if isinstance(d, dict)],
         })
     cats = sorted({x["cat"] for x in showcase if x["cat"]})
     return render(request, "help.html", total=len(kitchen.RECIPES), showcase=showcase, cats=cats)

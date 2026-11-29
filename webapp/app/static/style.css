@@ -249,3 +249,40 @@ button.sc-card[hidden] { display: none; }
 .sc-dlg { background: #FBF8F2; }
 :root[data-theme="dark"] .sc-dlg { background: #1C1916; }
 .sc-body .cat { font: 600 .68rem var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--gold); }
+.sc-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 6px 0; }
+.sc-serv { display: inline-flex; align-items: center; gap: 8px; font-size: .95rem; }
+.sc-serv b { min-width: 1.6em; text-align: center; }
+.sc-step { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--ink); font-size: 1.1rem; cursor: pointer; }
+.sc-step:hover { border-color: var(--gold); }
+.sc-steps { padding-left: 1.3em; margin: 0; }
+.sc-steps li { margin: 6px 0; line-height: 1.5; }
+.sc-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.sc-actions form { margin: 0; }
+a.dish { color: var(--gold-ink, #8a6a1f); text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
+.sc-card .dishname { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px; transition: text-decoration-color .2s; }
+.sc-card:hover .dishname { text-decoration-color: var(--gold); }
+
+/* Замінники інгредієнтів */
+.sc-ing li.has-sub, .ing li.has-sub { flex-wrap: wrap; }
+.sub-t { flex-basis: 100%; text-align: left; background: none; border: 0; padding: 2px 0 0; font: inherit; font-size: .8rem; color: var(--gold-ink); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.sub-t.on { text-decoration: none; }
+.sub-box, .sub-d p { flex-basis: 100%; font-size: .85rem; line-height: 1.45; background: rgba(176,141,87,.08); border-left: 2px solid var(--gold-ink); padding: 6px 10px; margin: 4px 0 2px; border-radius: 0 6px 6px 0; }
+.sub-box p { margin: 0 0 4px; } .sub-box p:last-child { margin: 0; }
+.sub-d { flex-basis: 100%; }
+.sub-d summary { font-size: .8rem; color: var(--gold-ink); cursor: pointer; list-style: none; text-decoration: underline dotted; text-underline-offset: 3px; }
+.sub-d summary::-webkit-details-marker { display: none; }
+
+/* М'які краї переходу фото → мармур на головній */
+.authhero {
+  -webkit-mask-image: linear-gradient(to right, #000 78%, transparent 100%), linear-gradient(to bottom, #000 90%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, #000 78%, transparent 100%), linear-gradient(to bottom, #000 90%, transparent 100%);
+  mask-composite: intersect;
+}
+@media (max-width: 900px) {
+  .authhero {
+    padding-bottom: 64px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 82%, transparent 100%);
+  }
+}

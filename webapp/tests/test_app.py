@@ -411,3 +411,19 @@ def test_help_page_public(browser):
     r = browser.c.get("/help")
     assert r.status_code == 200 and "Як користуватися" in r.text and "Ключ Gemini" in r.text
     assert 'href="/help"' in browser.c.get("/login").text
+
+
+def test_ingredient_substitutes():
+    from app import kitchen
+    assert kitchen.ingredient_subs("Філе лосося")[0]["замінник"].startswith("форель")
+    assert kitchen.ingredient_subs("Кінза")
+    assert kitchen.ingredient_subs("Сіль, перець") == []
+    assert kitchen.ingredient_subs("Зіра, барбарис, сіль") == []
+    assert kitchen.substitute("Паста")["ingredient"] == "паста"
+    covered = sum(1 for r in kitchen.RECIPES for a in (r.get("amounts") or []) if kitchen.ingredient_subs(a[0]))
+    assert covered > 350
+
+
+def test_help_page_has_substitutes(browser):
+    html = browser.c.get("/help").text
+    assert '"subs"' in html and "замінник" in html
