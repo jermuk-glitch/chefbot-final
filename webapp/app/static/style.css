@@ -286,3 +286,13 @@ a.dish { color: var(--gold-ink, #8a6a1f); text-decoration: underline; text-decor
     mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
   }
 }
+
+/* Час і добірки — як у попередній версії рецептурника */
+.tmeta { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.tmeta b, .sc-time b { color: var(--ink); font-weight: 600; }
+.sc-time { color: var(--muted); font-size: .92rem; }
+.sc-cols { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.colchip { font: inherit; font-size: .8rem; color: var(--muted); background: transparent; border: 1px dashed var(--gold); border-radius: 99px; padding: 5px 12px; cursor: pointer; }
+.colchip:hover { color: var(--ink); }
+.colchip.on { background: var(--gold); border-style: solid; color: #fff; }
+@media (max-width: 640px) { .sc-cols { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; } .colchip { flex: none; padding: 7px 13px; } }

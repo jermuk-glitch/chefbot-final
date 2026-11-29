@@ -473,7 +473,8 @@ def help_page(request: Request):
         n = kitchen.nutrition(r)
         showcase.append({
             "key": r["key"], "name": r["name"], "img": r.get("img"), "cat": r.get("category", ""),
-            "time": r.get("time", ""), "servings": r.get("servings"), "desc": r.get("description", ""),
+            "time": r.get("time", ""), "mins": kitchen.minutes(r.get("time")) or 999,
+            "servings": r.get("servings"), "desc": r.get("description", ""),
             "amounts": (am := r.get("amounts") or [[i, ""] for i in r.get("ingredients", [])]),
             "subs": {j: sb for j, a in enumerate(am) if (sb := kitchen.ingredient_subs(a[0]))},
             "allergens": kitchen.recipe_allergens(r), "diets": kitchen.fits_diets(r),

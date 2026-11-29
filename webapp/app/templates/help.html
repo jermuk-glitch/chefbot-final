@@ -17,17 +17,25 @@
 
 <section id="menu" class="showcase">
   <h2>Що можна приготувати</h2>
-  <p class="muted">Усі {{ total }} страв бази. Натисніть на страву — побачите, що для неї потрібно: продукти й кількості, калорії, алергени й дієти.</p>
+  <p class="muted">Усі {{ total }} страв бази. Оберіть добірку («До 20 хвилин», «Вечеря при свічках»…) або розділ — і натисніть на страву: відкриється повний рецепт з часом, порціями, продуктами й кількостями, калоріями, алергенами, кроками приготування й напоями. Немає якогось продукту — натисніть «немає? чим замінити» біля нього.</p>
+  <div class="sc-cols" id="sc-cols">
+    <button type="button" class="colchip" data-col="breakfast">Недільний сніданок</button>
+    <button type="button" class="colchip" data-col="candle">Вечеря при свічках</button>
+    <button type="button" class="colchip" data-col="family">Родинне свято</button>
+    <button type="button" class="colchip" data-col="t20">До 20 хвилин</button>
+    <button type="button" class="colchip" data-col="t45">До 45 хвилин</button>
+    <button type="button" class="colchip" data-col="light">Легке</button>
+  </div>
   <div class="pills" id="sc-pills">
     <button type="button" class="pill on" data-cat="">Усі</button>
     {% for c in cats %}<button type="button" class="pill" data-cat="{{ c }}">{{ c }}</button>{% endfor %}
   </div>
   <div class="grid" id="sc-grid">
     {% for r in showcase %}
-    <button type="button" class="rcard sc-card" data-i="{{ loop.index0 }}" data-cat="{{ r.cat }}">
+    <button type="button" class="rcard sc-card" data-i="{{ loop.index0 }}" data-cat="{{ r.cat }}" data-mins="{{ r.mins }}" data-name="{{ r.name }}">
       {% if r.img %}<div class="ph" style="background-image:url('/static/img/{{ r.img }}')"></div>{% endif %}
       <div class="body"><span class="cat">{{ r.cat }}</span><h3 class="dishname">{{ r.name }}</h3>
-        <span class="meta">⏱ {{ r.time }} · {{ r.servings }} порц.{% if r.kcal %} · {{ r.kcal.kcal }} ккал{% endif %}</span></div>
+        <span class="meta tmeta"><span>Час <b>{{ r.time }}</b></span><span>Порції <b>{{ r.servings }}</b></span>{% if r.kcal %}<span><b>{{ r.kcal.kcal }}</b> ккал</span>{% endif %}</span></div>
     </button>
     {% endfor %}
   </div>
@@ -40,8 +48,8 @@
     <span class="cat" id="sc-cat"></span><h2 id="sc-name"></h2>
     <p class="muted" id="sc-desc"></p>
     <div class="sc-row">
-      <span class="meta" id="sc-time"></span>
-      <span class="sc-serv">Порцій: <button type="button" class="sc-step" data-d="-1" aria-label="Менше">−</button><b id="sc-n"></b><button type="button" class="sc-step" data-d="1" aria-label="Більше">+</button></span>
+      <span class="sc-time">Час <b id="sc-time"></b></span>
+      <span class="sc-serv">Порції <button type="button" class="sc-step" data-d="-1" aria-label="Менше">−</button><b id="sc-n"></b><button type="button" class="sc-step" data-d="1" aria-label="Більше">+</button></span>
     </div>
     <h3>Що потрібно</h3>
     <ul class="sc-ing" id="sc-ing"></ul>
@@ -100,7 +108,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const r = D[i]; cur = i; n = r.servings || 4;
     $('sc-ph').style.backgroundImage = r.img ? `url('/static/img/${r.img}')` : 'none';
     $('sc-cat').textContent = r.cat; $('sc-name').textContent = r.name; $('sc-desc').textContent = r.desc;
-    $('sc-time').textContent = `⏱ ${r.time}`;
+    $('sc-time').textContent = r.time;
     drawIng();
     $('sc-kcal').textContent = r.kcal ? `На порцію ≈ ${r.kcal.kcal} ккал · білки ${r.kcal.p} г · жири ${r.kcal.f} г · вуглеводи ${r.kcal.c} г (оцінка)` : '';
     $('sc-all').textContent = r.allergens.length ? `Алергени: ${r.allergens.join(', ')}` : 'Основних алергенів немає';
@@ -115,9 +123,25 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!dlg.open) dlg.showModal();
   }
   document.querySelectorAll('.sc-step').forEach(b => b.addEventListener('click', () => { n = Math.max(1, Math.min(40, n + +b.dataset.d)); drawIng(); }));
+  const COLS = {
+    breakfast: c => c.dataset.cat === 'Сніданок',
+    candle: c => /лосос|форел|кревет|стейк|паста|фетучин|сирною шапкою|ікорн|качк/i.test(c.dataset.name),
+    family: c => ['Святкове', 'Родинне'].includes(c.dataset.cat),
+    t20: c => +c.dataset.mins <= 20,
+    t45: c => +c.dataset.mins <= 45,
+    light: c => ['Легке', 'Овочеве'].includes(c.dataset.cat) || /салат|суфле|омлет/i.test(c.dataset.name),
+  };
+  let fCat = '', fCol = '';
+  const applyFilter = () => document.querySelectorAll('.sc-card').forEach(c => {
+    c.hidden = (!!fCat && c.dataset.cat !== fCat) || (!!fCol && !COLS[fCol](c)); });
   document.querySelectorAll('#sc-pills .pill').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll('#sc-pills .pill').forEach(x => x.classList.toggle('on', x === b));
-    document.querySelectorAll('.sc-card').forEach(c => { c.hidden = !!b.dataset.cat && c.dataset.cat !== b.dataset.cat; });
+    fCat = b.dataset.cat; applyFilter();
+  }));
+  document.querySelectorAll('#sc-cols .colchip').forEach(b => b.addEventListener('click', () => {
+    fCol = fCol === b.dataset.col ? '' : b.dataset.col;
+    document.querySelectorAll('#sc-cols .colchip').forEach(x => x.classList.toggle('on', x.dataset.col === fCol));
+    applyFilter();
   }));
   document.querySelectorAll('.sc-card').forEach(c => c.addEventListener('click', () => openRecipe(+c.dataset.i)));
   document.querySelectorAll('[data-open]').forEach(a => a.addEventListener('click', e => {
@@ -199,6 +223,7 @@ document.addEventListener('DOMContentLoaded', () => {
 <section class="card" id="book"><h2>5. Рецептурник, улюблені й покупки</h2>
 <ul>
   <li><a href="/recipes">Рецептурник</a> — {{ total }} страв з фото: пошук за назвою чи продуктом, фільтри за категорією та дієтою, добірки й прапорець <b>Лише для мене й родини</b>. У картці — калорії й БЖВ, алергени, соус і напої.</li>
+  <li><b>Немає продукту?</b> Біля інгредієнта в рецепті натисніть «немає? чим замінити» — побачите замінник, пропорцію і як він вплине на смак. Для ~120 продуктів бази.</li>
   <li><a href="/favorites">♥ Улюблені</a> — сердечко на будь-якій страві; список бачите лише ви.</li>
   <li><b>+ Додати свій рецепт</b> у Рецептурнику — він з'явиться в пошуку і в чаті.</li>
   <li><b>🛒 В покупки</b> в картці рецепта — усі інгредієнти на потрібну кількість порцій; однакові продукти сумуються. У <a href="/shopping">Покупках</a> відмічайте куплене.</li>

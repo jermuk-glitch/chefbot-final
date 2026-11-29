@@ -8,7 +8,7 @@
       <h3>{{ r.name }}</h3>
       <span class="muted small">{{ r.description }}</span>
       {% if r.conflicts %}<span class="warn">⚠ {% for c in r.conflicts %}{{ c['хто'] }}: {{ c['що'] | join(', ') }}{{ '; ' if not loop.last }}{% endfor %}</span>{% endif %}
-      <span class="meta">⏱ {{ r.time }} · {{ r.servings }} порц.</span>
+      <span class="meta tmeta"><span>Час <b>{{ r.time }}</b></span><span>Порції <b>{{ r.servings }}</b></span></span>
     </div>
   </a>
   <form method="post" action="/recipes/{{ r.key }}/favorite" class="heartform">
