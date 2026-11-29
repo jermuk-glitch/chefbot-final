@@ -18,7 +18,13 @@
       <input type="hidden" name="csrf" value="{{ csrf }}">
       {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
       <label>Логін<input name="username" autocomplete="username" required minlength="3" maxlength="40"></label>
-      <label>Пароль<input name="password" type="password" autocomplete="{{ 'new-password' if mode == 'register' else 'current-password' }}" required minlength="{{ 8 if mode == 'register' else 1 }}"></label>
+      <label for="pw">Пароль</label>
+      <div class="pwbox">
+        <input id="pw" name="password" type="password" autocomplete="{{ 'new-password' if mode == 'register' else 'current-password' }}" required minlength="{{ 8 if mode == 'register' else 1 }}">
+        <button type="button" class="pwtoggle" aria-label="Показати пароль" aria-pressed="false" title="Показати пароль">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="eye" d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12Z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path class="slash" d="M4 20 20 4" stroke="currentColor" stroke-width="1.6"/></svg>
+        </button>
+      </div>
       <input type="hidden" name="remember_box" value="1">
       <label class="remember"><input type="checkbox" name="remember" value="1" checked> Запам'ятати мене на цьому пристрої</label>
       <p class="muted small remember-note">Кабінет лишиться відкритим, а все, що ви змінили, чекатиме на тій самій сторінці. На чужому комп'ютері зніміть позначку: сеанс закриється через 12 годин.</p>
@@ -32,6 +38,13 @@
       {% endif %}
       <p class="muted small">Після реєстрації ви додасте власний ключ Gemini — безкоштовно в Google AI Studio.</p>
     </form>
+    <script>
+    (function(){var b=document.querySelector('.pwtoggle'),i=document.getElementById('pw');if(!b||!i)return;
+      b.addEventListener('click',function(){var show=i.type==='password';i.type=show?'text':'password';
+        b.setAttribute('aria-pressed',show);var t=show?'Сховати пароль':'Показати пароль';b.setAttribute('aria-label',t);b.title=t;
+        b.classList.toggle('on',show);i.focus();});
+      if(i.form)i.form.addEventListener('submit',function(){i.type='password';});})();
+    </script>
   </section>
 </div>
 {% endblock %}

@@ -611,3 +611,13 @@ details.debug:not([open]) { padding-top: 14px; padding-bottom: 14px; }
 /* підзаголовок на головній — курсивом і дрібніше */
 .chathero .ch-text p.ch-lead { font-family: var(--serif); font-style: italic; font-size: 1.05rem; line-height: 1.55; letter-spacing: .01em; max-width: 470px; color: #DCD0BC; }
 @media (max-width: 900px) { .chathero .ch-text p.ch-lead { font-size: .95rem; } }
+
+/* пароль із кнопкою «показати» */
+.form .pwbox { position: relative; margin-top: -8px; }
+.form .pwbox input { width: 100%; padding-right: 3rem; }
+.form .pwtoggle { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); width: 2.4rem; height: 2.4rem;
+  display: grid; place-items: center; border: 0; background: transparent; color: #8a7a62; border-radius: 50%; cursor: pointer; padding: 0; }
+.form .pwtoggle:hover, .form .pwtoggle:focus-visible { color: var(--accent, #b08d57); background: rgba(176,141,87,.12); outline: none; }
+.form .pwtoggle .slash { display: none; }
+.form .pwtoggle.on .slash { display: inline; }
+.form .pwtoggle.on { color: var(--accent, #b08d57); }
