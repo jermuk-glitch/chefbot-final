@@ -2,6 +2,23 @@
 {% block title %}Чат · ChefBot{% endblock %}
 {% block mainclass %}{% endblock %}
 {% block content %}
+<section class="chathero">
+  <div class="ch-text">
+    <p class="eyebrow">{{ hello }}, {{ hello_name }}</p>
+    <h1>ChefBot <em>у кожній страві</em></h1>
+    <p>Що готуємо {{ moment }}? Підберу страву з того, що є вдома, перерахую порції й міри та знайду заміну — з урахуванням вашої родини.</p>
+  </div>
+  {% if picks %}
+  <div class="ch-picks">
+    <p class="ch-lbl">Сьогодні радимо {{ moment }}</p>
+    <div class="ch-row">
+    {% for p in picks %}
+      <a class="ch-pick" href="/recipes/{{ p.key }}"><span class="ph" style="background-image:url('/static/img/{{ p.img }}')"></span><b>{{ p.name }}</b><small>Час {{ p.time }}</small></a>
+    {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</section>
 <div class="chatlayout">
   <section class="chat card">
     <p class="eyebrow">Запитати ChefBot</p>
@@ -9,7 +26,11 @@
     <p class="alert">Щоб почати, створіть свій безкоштовний ключ Gemini — це 1 хвилина. <a href="/settings">Створити ключ →</a></p>
     {% endif %}
     {% if ready %}<p class="ok">Ключ підключено. ChefBot готовий — запитайте, що приготувати.</p>{% endif %}
-    <div id="messages" class="messages" aria-live="polite"></div>
+    <div id="messages" class="messages" aria-live="polite">{% if not history %}
+      <div class="msg assistant welcome"><p>{{ hello }}! Я ChefBot — ваш помічник біля плити.</p>
+      <p>Розкажіть, що є в холодильнику, скільки у вас часу або для кого готуєте, — запропоную страву з перевіреної бази, перерахую порції й міри та підкажу, чим замінити продукт, якого немає.</p>
+      {% if picks %}<p class="muted small">Або почніть з однієї з сьогоднішніх страв: {% for p in picks %}<a href="/recipes/{{ p.key }}">{{ p.name }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}</div>
+    {% endif %}</div>
     <div id="examples" class="examples">
       <button type="button" class="chip">Що приготувати на недільний сніданок для всієї родини?</button>
       <button type="button" class="chip">Дай рецепт сирників на 8 порцій</button>

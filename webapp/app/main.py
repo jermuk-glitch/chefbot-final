@@ -181,7 +181,31 @@ def chat_page(request: Request, user: User = Depends(require_user), ready: int =
         rows = s.scalars(select(ChatMessage).where(ChatMessage.user_id == user.id).order_by(ChatMessage.id)).all()
     history = [{"role": m.role, "content": m.content, "tools": split_list(m.tools)} for m in rows]
     return render(request, "chat.html", history=history, has_key=bool(user.api_key_enc), side=side_data(user.id),
-                  ready=ready)
+                  ready=ready, **chat_mood(user))
+
+
+def chat_mood(user: User) -> dict:
+    """Привітання за часом доби (Київ) і три страви «на зараз» з фото — без конфліктів з дієтами й алергіями."""
+    import random
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    h = datetime.now(ZoneInfo("Europe/Kyiv")).hour
+    pool, family, favs, profile = user_pool(user.id)
+    name = (profile or {}).get("name") or user.username
+    if 5 <= h < 11:
+        hello, moment, cats = "Доброго ранку", "до сніданку", {"Сніданок"}
+    elif 11 <= h < 17:
+        hello, moment, cats = "Добрий день", "на обід", {"Суп", "Щодня", "Гарнір", "Овочеве", "Легке"}
+    elif 17 <= h < 23:
+        hello, moment, cats = "Добрий вечір", "на вечерю", {"Вечеря", "Легке", "Родинне", "Святкове"}
+    else:
+        hello, moment, cats = "Доброї ночі", "на завтра", {"Сніданок", "Десерт"}
+    ok = [r for r in pool if r.get("img") and not kitchen.conflicts(r, family, profile)]
+    pick = [r for r in ok if r.get("category") in cats] or ok
+    rnd = random.Random(f"{user.id}-{datetime.now(ZoneInfo('Europe/Kyiv')).date()}-{h // 3}")
+    picks = rnd.sample(pick, min(3, len(pick)))
+    return {"hello": hello, "hello_name": name, "moment": moment,
+            "picks": [{"key": r["key"], "name": r["name"], "img": r["img"], "time": r.get("time", "")} for r in picks]}
 
 
 class ChatIn(BaseModel):

@@ -427,3 +427,10 @@ def test_ingredient_substitutes():
 def test_help_page_has_substitutes(browser):
     html = browser.c.get("/help").text
     assert '"subs"' in html and "замінник" in html
+
+
+def test_chat_hero_with_picks(browser):
+    browser.register(uname())
+    html = browser.c.get("/chat").text
+    assert "chathero" in html and "у кожній страві" in html
+    assert html.count('class="ch-pick"') == 3
