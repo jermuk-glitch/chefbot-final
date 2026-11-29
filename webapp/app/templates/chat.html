@@ -10,7 +10,7 @@
   </div>
 </section>
 <div class="home3">
-  <aside class="card h-list" aria-label="Рецепти">
+  <aside class="card h-list" id="m-list" aria-label="Рецепти">
     <input id="hl-q" type="search" placeholder="Страва або продукт: лосось, сир…" aria-label="Пошук страви">
     <div class="hl-pick" id="pickbox">
       <p class="ch-lbl">Допоможу обрати</p>
@@ -78,7 +78,7 @@
   </div>
 
   <div class="h-right">
-  <section class="chat card h-chat">
+  <section class="chat card h-chat" id="m-chat">
     <p class="eyebrow">Запитати ChefBot</p>
     {% if not has_key %}
     <p class="alert">Щоб почати, створіть свій безкоштовний ключ Gemini — це 1 хвилина. <a href="/settings">Створити ключ →</a></p>
@@ -114,7 +114,7 @@
       <button class="link small">Очистити історію чату</button>
     </form>
   </section>
-    <section class="card conv" aria-label="Перерахунок мір">
+    <section class="card conv" id="m-conv" aria-label="Перерахунок мір">
       <h3>Перерахунок мір</h3>
       <p class="muted small">Склянка — 250 мл, американська cup — 240 мл. Для об'єму → ваги оберіть продукт.</p>
       <div class="conv-row"><input id="cv-a" type="number" min="0" step="any" value="2" aria-label="Кількість">
@@ -131,6 +131,12 @@
     </div>
   </details>
 </div>
+<nav class="mtabs" aria-label="Швидкий перехід">
+  <a href="#m-list" data-t="m-list"><span>☰</span>Страви</a>
+  <a href="#hrec" data-t="hrec"><span>◉</span>Рецепт</a>
+  <a href="#m-chat" data-t="m-chat"><span>✦</span>Чат</a>
+  <a href="#m-conv" data-t="m-conv"><span>⚖</span>Міри</a>
+</nav>
 <script type="application/json" id="book-data">{{ book | tojson }}</script>
 <script type="application/json" id="tips-data">{{ tips | tojson }}</script>
 <script type="application/json" id="conv-data">{{ conv | tojson }}</script>

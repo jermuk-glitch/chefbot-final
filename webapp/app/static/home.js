@@ -197,6 +197,17 @@
     const v = visible(); if (v.length) select(v[0]); q.scrollIntoView({ behavior: "smooth", block: "center" });
   }));
 
+  // ── нижня панель на телефоні: плавний перехід до розділу, без зміни #рецепта в адресі ──
+  document.querySelectorAll(".mtabs a").forEach((a) => a.addEventListener("click", (e) => {
+    e.preventDefault(); const t = $(a.dataset.t); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (a.dataset.t === "m-chat") setTimeout(() => { const i = $("input"); if (i && !i.disabled) i.focus({ preventScroll: true }); }, 400);
+  }));
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((es) => es.forEach((en) => { if (en.isIntersecting)
+      document.querySelectorAll(".mtabs a").forEach((a) => a.classList.toggle("on", a.dataset.t === en.target.id)); }), { rootMargin: "-45% 0px -50% 0px" });
+    ["m-list", "hrec", "m-chat", "m-conv"].forEach((id) => $(id) && io.observe($(id)));
+  }
+
   // ── старт ──
   drawList();
   const h = byKey[location.hash.slice(1)];

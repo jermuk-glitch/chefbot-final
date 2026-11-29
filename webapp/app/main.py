@@ -13,7 +13,7 @@ from urllib.parse import quote
 os.environ.setdefault("AGNO_TELEMETRY", "false")
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -69,6 +69,23 @@ app.add_middleware(SessionMiddleware, secret_key=APP_SECRET, session_cookie="che
                    max_age=60 * 60 * 24 * 14, same_site="lax",
                    https_only=os.getenv("COOKIE_SECURE", "false").lower() == "true")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+
+
+# ── Застосунок на телефоні (PWA): service worker має жити в корені сайту ──
+@app.get("/sw.js", include_in_schema=False)
+def service_worker():
+    return FileResponse(BASE_DIR / "static" / "sw.js", media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def manifest():
+    return FileResponse(BASE_DIR / "static" / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/offline", response_class=HTMLResponse, include_in_schema=False)
+def offline(request: Request):
+    return render(request, "offline.html")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
 

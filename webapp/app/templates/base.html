@@ -2,20 +2,28 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block title %}ChefBot{% endblock %}</title>
 <script>try{var t=localStorage.getItem('chefbot-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/static/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#12100E">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ChefBot">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🍽%3C/text%3E%3C/svg%3E">
 </head>
 <body>
 <header class="topbar">
   <a class="brand" href="/">Chef<span>Bot</span></a>
   {% if user %}
+  <button type="button" class="navtoggle" id="navtoggle" aria-label="Меню" aria-expanded="false" aria-controls="mainnav"><span></span><span></span><span></span></button>
   {% set path = request.url.path %}
-  <nav>
+  <nav id="mainnav">
     <a href="/chat" class="{{ 'active' if path == '/chat' }}">Чат</a>
     <a href="/recipes" class="{{ 'active' if path.startswith('/recipes') or path.startswith('/my-recipes') }}">Рецептурник</a>
     <a href="/favorites" class="{{ 'active' if path == '/favorites' }}">♥ Улюблені</a>
@@ -40,6 +48,8 @@
 </main>
 <footer class="foot">ChefBot допомагає на кухні, але не лікар і не дієтолог. Калорії — оцінка; склад покупних продуктів перевіряйте на етикетці.</footer>
 <script>
+var nt=document.getElementById('navtoggle');if(nt)nt.addEventListener('click',function(){var h=document.querySelector('.topbar');var o=h.classList.toggle('open');nt.setAttribute('aria-expanded',o)});
+if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}
 document.getElementById('themebtn').addEventListener('click',function(){var r=document.documentElement;var n=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=n;try{localStorage.setItem('chefbot-theme',n)}catch(e){}});
 </script>
 {% block scripts %}{% endblock %}

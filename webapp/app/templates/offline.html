@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}ChefBot · немає з'єднання{% endblock %}
+{% block mainclass %}page narrow{% endblock %}
+{% block content %}
+<section class="card" style="text-align:center">
+  <p class="eyebrow">Немає з'єднання</p>
+  <h1>ChefBot <em>чекає на мережу</em></h1>
+  <p>Схоже, телефон зараз без інтернету. Рецепти, кабінет і чат з'являться, щойно зв'язок повернеться.</p>
+  <p><button class="btn gold" onclick="location.reload()">Спробувати ще раз</button></p>
+</section>
+{% endblock %}
