@@ -1,14 +1,82 @@
 {% extends "base.html" %}
 {% block title %}Як користуватися · ChefBot{% endblock %}
 {% block content %}
-<p class="eyebrow">Інструкція</p><h1>Як користуватися <em>ChefBot</em></h1>
-<p class="muted">Кулінарний помічник з особистим кабінетом: підбирає страви з перевіреної бази на {{ total }} рецептів, рахує порції, калорії й міри та стежить за алергіями вашої родини. Користування безкоштовне.</p>
-{% if not user %}<p><a class="btn gold" href="/register">Створити кабінет</a> <a class="btn ghost" href="/login">Увійти</a></p>{% endif %}
+<section class="helphero">
+  <div>
+    <p class="eyebrow">Інструкція</p>
+    <h1>Як користуватися <em>ChefBot</em></h1>
+    <p>Кулінарний помічник з особистим кабінетом: підбирає страви з перевіреної бази на {{ total }} рецептів, рахує порції, калорії й міри та стежить за алергіями вашої родини. Користування безкоштовне.</p>
+    {% if not user %}<p class="hero-btns"><a class="btn gold" href="/register">Створити кабінет</a> <a class="btn ghost light" href="/login">Увійти</a></p>{% endif %}
+  </div>
+</section>
 
 <nav class="help-toc card">
   <a href="#start">1. Перший вхід</a><a href="#key">2. Ключ Gemini</a><a href="#cabinet">3. Мій кабінет</a>
-  <a href="#chat">4. Чат</a><a href="#book">5. Рецептурник і покупки</a><a href="#safety">6. Безпека</a><a href="#faq">7. Якщо щось не так</a>
+  <a href="#chat">4. Чат</a><a href="#book">5. Рецептурник і покупки</a><a href="#safety">6. Безпека</a><a href="#faq">7. Якщо щось не так</a><a href="#menu">Що можна приготувати</a>
 </nav>
+
+<section id="menu" class="showcase">
+  <h2>Що можна приготувати</h2>
+  <p class="muted">Усі {{ total }} страв бази. Натисніть на страву — побачите, що для неї потрібно: продукти й кількості, калорії, алергени й дієти.</p>
+  <div class="pills" id="sc-pills">
+    <button type="button" class="pill on" data-cat="">Усі</button>
+    {% for c in cats %}<button type="button" class="pill" data-cat="{{ c }}">{{ c }}</button>{% endfor %}
+  </div>
+  <div class="grid" id="sc-grid">
+    {% for r in showcase %}
+    <button type="button" class="rcard sc-card" data-i="{{ loop.index0 }}" data-cat="{{ r.cat }}">
+      {% if r.img %}<div class="ph" style="background-image:url('/static/img/{{ r.img }}')"></div>{% endif %}
+      <div class="body"><span class="cat">{{ r.cat }}</span><h3>{{ r.name }}</h3>
+        <span class="meta">⏱ {{ r.time }} · {{ r.servings }} порц.{% if r.kcal %} · {{ r.kcal.kcal }} ккал{% endif %}</span></div>
+    </button>
+    {% endfor %}
+  </div>
+</section>
+
+<dialog id="sc-dlg" class="sc-dlg">
+  <button type="button" class="sc-close" aria-label="Закрити">×</button>
+  <div class="sc-ph" id="sc-ph"></div>
+  <div class="sc-body">
+    <span class="cat" id="sc-cat"></span><h2 id="sc-name"></h2>
+    <p class="muted" id="sc-desc"></p>
+    <p class="meta" id="sc-meta"></p>
+    <h3>Що потрібно</h3>
+    <ul class="sc-ing" id="sc-ing"></ul>
+    <p id="sc-kcal" class="small"></p>
+    <p id="sc-all" class="small"></p>
+    <p id="sc-diets" class="small"></p>
+    <p><a class="btn gold" id="sc-open" href="#">Повний рецепт і приготування</a></p>
+    <p class="muted small" id="sc-note"></p>
+  </div>
+</dialog>
+<script type="application/json" id="sc-data">{{ showcase | tojson }}</script>
+<script>
+(() => {
+  const D = JSON.parse(document.getElementById('sc-data').textContent);
+  const dlg = document.getElementById('sc-dlg'), $ = id => document.getElementById(id);
+  const loggedIn = {{ 'true' if user else 'false' }};
+  document.querySelectorAll('#sc-pills .pill').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#sc-pills .pill').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('.sc-card').forEach(c => { c.hidden = !!b.dataset.cat && c.dataset.cat !== b.dataset.cat; });
+  }));
+  document.querySelectorAll('.sc-card').forEach(c => c.addEventListener('click', () => {
+    const r = D[+c.dataset.i];
+    $('sc-ph').style.backgroundImage = r.img ? `url('/static/img/${r.img}')` : 'none';
+    $('sc-cat').textContent = r.cat; $('sc-name').textContent = r.name; $('sc-desc').textContent = r.desc;
+    $('sc-meta').textContent = `⏱ ${r.time} · на ${r.servings} порц.`;
+    const ul = $('sc-ing'); ul.textContent = '';
+    r.amounts.forEach(([n, q]) => { const li = document.createElement('li'); const b = document.createElement('span'); b.textContent = n; const s = document.createElement('span'); s.className = 'q'; s.textContent = q; li.append(b, s); ul.append(li); });
+    $('sc-kcal').textContent = r.kcal ? `На порцію ≈ ${r.kcal.kcal} ккал · білки ${r.kcal.p} г · жири ${r.kcal.f} г · вуглеводи ${r.kcal.c} г (оцінка)` : '';
+    $('sc-all').textContent = r.allergens.length ? `Алергени: ${r.allergens.join(', ')}` : 'Основних алергенів немає';
+    $('sc-diets').textContent = r.diets.length ? `Підходить для дієт: ${r.diets.join(', ')}` : '';
+    $('sc-open').href = loggedIn ? `/recipes/${r.key}` : '/register';
+    $('sc-note').textContent = loggedIn ? '' : 'Кроки приготування, перерахунок порцій і покупки — у вашому кабінеті після реєстрації.';
+    dlg.showModal();
+  }));
+  dlg.querySelector('.sc-close').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+})();
+</script>
 
 <section class="card" id="start"><h2>1. Перший вхід</h2>
 <p>Кабінет особистий — інші користувачі не бачать ваш профіль, родину, улюблені й покупки.</p>

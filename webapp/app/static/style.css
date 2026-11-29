@@ -221,3 +221,31 @@ a.who { text-decoration: none; }
 .help-table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: .95rem; }
 .help-table th, .help-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .help-table th { font-weight: 600; }
+
+/* help: hero + showcase */
+.helphero { position: relative; margin: -8px 0 22px; border-radius: 22px; overflow: hidden; min-height: 340px; display: flex; align-items: flex-end;
+  background: linear-gradient(180deg, rgba(13,11,9,.15) 0%, rgba(13,11,9,.85) 100%), #0d0b09 url(/static/img/cover.jpg) center/cover; color: #F4EDE1; padding: 40px; }
+.helphero h1 { color: #F4EDE1; margin: .2em 0; }
+.helphero h1 em { color: #C9A84C; }
+.helphero p { max-width: 640px; color: #E9DFCF; }
+.helphero .hero-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn.ghost.light { color: #F4EDE1; border-color: rgba(244,237,225,.5); background: transparent; }
+@media (max-width: 640px) { .helphero { padding: 24px; min-height: 300px; border-radius: 16px; } }
+.showcase { margin: 26px 0; scroll-margin-top: 80px; }
+button.sc-card { font: inherit; text-align: left; padding: 0; cursor: pointer; display: flex; flex-direction: column; color: inherit; }
+button.sc-card[hidden] { display: none; }
+.sc-dlg { width: min(720px, calc(100vw - 24px)); max-height: calc(100vh - 40px); padding: 0; border: 1px solid var(--line); border-radius: 20px;
+  background: var(--card); color: var(--ink); box-shadow: 0 30px 80px rgba(0,0,0,.45); overflow: auto; }
+.sc-dlg::backdrop { background: rgba(10,8,6,.6); }
+.sc-ph { aspect-ratio: 4/3; max-height: 360px; width: 100%; background: #1a1714 center/cover; }
+.sc-body { padding: 20px 24px 24px; }
+.sc-body h2 { margin: 4px 0 6px; }
+.sc-body h3 { margin: 16px 0 6px; font-size: 1.1rem; }
+.sc-ing { list-style: none; padding: 0; margin: 0; }
+.sc-ing li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.sc-ing .q { color: var(--muted); white-space: nowrap; }
+.sc-close { position: sticky; top: 8px; float: right; margin: 8px 8px -44px 0; z-index: 2; width: 36px; height: 36px; border-radius: 50%;
+  border: 0; background: rgba(13,11,9,.7); color: #fff; font-size: 1.4rem; cursor: pointer; }
+.sc-dlg { background: #FBF8F2; }
+:root[data-theme="dark"] .sc-dlg { background: #1C1916; }
+.sc-body .cat { font: 600 .68rem var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--gold); }

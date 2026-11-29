@@ -467,7 +467,18 @@ def shopping_clear(request: Request, what: str = Form("done"), csrf: str = Form(
 # ── Інструкція (доступна й без входу) ───────────────────────────────────────
 @app.get("/help", response_class=HTMLResponse)
 def help_page(request: Request):
-    return render(request, "help.html", total=len(kitchen.RECIPES))
+    showcase = []
+    for r in kitchen.RECIPES:
+        n = kitchen.nutrition(r)
+        showcase.append({
+            "key": r["key"], "name": r["name"], "img": r.get("img"), "cat": r.get("category", ""),
+            "time": r.get("time", ""), "servings": r.get("servings"), "desc": r.get("description", ""),
+            "amounts": r.get("amounts") or [[i, ""] for i in r.get("ingredients", [])],
+            "allergens": kitchen.recipe_allergens(r), "diets": kitchen.fits_diets(r),
+            "kcal": n and {"kcal": n["kcal"], "p": n["protein_g"], "f": n["fat_g"], "c": n["carbs_g"]},
+        })
+    cats = sorted({x["cat"] for x in showcase if x["cat"]})
+    return render(request, "help.html", total=len(kitchen.RECIPES), showcase=showcase, cats=cats)
 
 
 # ── Довідник ─────────────────────────────────────────────────────────────────
