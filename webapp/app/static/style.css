@@ -432,3 +432,31 @@ a.dish { color: var(--gold-ink, #8a6a1f); text-decoration: underline; text-decor
 }
 .home3 .chat, .home3 .side, .home3 .debug { grid-area: auto; }
 .home3 .debug { grid-column: 1 / -1; }
+
+/* Ліва колонка: власна прокрутка, вписується у висоту екрана */
+.h-list { display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 24px); overflow: hidden; }
+.h-list > * { flex: none; }
+.hl-rows { flex: 1 1 auto; min-height: 160px; max-height: none; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--gold) transparent; }
+.hl-rows::-webkit-scrollbar { width: 8px; }
+.hl-rows::-webkit-scrollbar-thumb { background: var(--gold); border-radius: 8px; border: 2px solid var(--card); }
+.hl-rows::-webkit-scrollbar-track { background: transparent; }
+.hl-pick { max-height: 40vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--gold) transparent; }
+@media (max-width: 900px) {
+  .h-list { max-height: none; overflow: visible; }
+  .hl-rows { max-height: 55vh; flex: none; }
+  .hl-pick { max-height: none; }
+}
+/* компактніше: вибір і розділи — по одному рядку з горизонтальною прокруткою */
+.hl-pick { max-height: none; overflow: visible; gap: 6px; padding: 10px 12px; }
+.hl-pick .pk-g { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 5px; }
+.hl-pick .pk-g::-webkit-scrollbar, .hl-cats::-webkit-scrollbar { display: none; }
+.hl-pick .pk-g > span { width: 58px; flex: none; }
+.hl-pick .pk { flex: none; white-space: nowrap; padding: 3px 9px; }
+.hl-cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px;
+  -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.hl-cats .pill { flex: none; white-space: nowrap; }
+.hl-pick .pk-g { flex-wrap: wrap; overflow: visible; }
+.hl-pick .pk-g > span { width: 100%; }
+.h-list, .h-list > *, .hl-pick, .hl-pick > * { min-width: 0; }
+.hl-count { flex-wrap: wrap; }
