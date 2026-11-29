@@ -176,12 +176,12 @@ def side_data(user_id: int) -> dict:
 
 
 @app.get("/chat", response_class=HTMLResponse)
-def chat_page(request: Request, user: User = Depends(require_user), ready: int = 0):
+def chat_page(request: Request, user: User = Depends(require_user), ready: int = 0, added: int = 0):
     with SessionLocal() as s:
         rows = s.scalars(select(ChatMessage).where(ChatMessage.user_id == user.id).order_by(ChatMessage.id)).all()
     history = [{"role": m.role, "content": m.content, "tools": split_list(m.tools)} for m in rows]
     return render(request, "chat.html", history=history, has_key=bool(user.api_key_enc), side=side_data(user.id),
-                  ready=ready, **chat_mood(user))
+                  ready=ready, added=added, **chat_mood(user))
 
 
 def chat_mood(user: User) -> dict:
@@ -204,7 +204,10 @@ def chat_mood(user: User) -> dict:
     pick = [r for r in ok if r.get("category") in cats] or ok
     rnd = random.Random(f"{user.id}-{datetime.now(ZoneInfo('Europe/Kyiv')).date()}-{h // 3}")
     picks = rnd.sample(pick, min(3, len(pick)))
-    return {"hello": hello, "hello_name": name, "moment": moment,
+    book = [recipe_view(r, family, profile, favs) for r in pool]
+    return {"hello": hello, "hello_name": name, "moment": moment, "book": book,
+            "cats": sorted({b["cat"] for b in book if b["cat"]}), "family_n": len(family),
+            "conv": {"vol": kitchen.VOLUME_ML, "mass": kitchen.MASS_G, "dens": kitchen.DENSITY},
             "picks": [{"key": r["key"], "name": r["name"], "img": r["img"], "time": r.get("time", ""),
                        "kcal": (kitchen.nutrition(r) or {}).get("kcal")} for r in picks],
             "moods": list(kitchen.COLLECTIONS)}
@@ -298,7 +301,7 @@ def recipe_fav(request: Request, key: str, csrf: str = Form(None), back: str = F
 
 
 @app.post("/recipes/{key}/shop")
-def recipe_shop(request: Request, key: str, servings: int = Form(0), csrf: str = Form(None),
+def recipe_shop(request: Request, key: str, servings: int = Form(0), csrf: str = Form(None), back: str = Form(""),
                 user: User = Depends(require_user)):
     check_csrf(request, csrf)
     pool = user_pool(user.id)[0]
@@ -306,6 +309,8 @@ def recipe_shop(request: Request, key: str, servings: int = Form(0), csrf: str =
     if not r:
         raise HTTPException(status_code=404)
     cb_agent.add_recipe_to_shopping(user.id, r, servings or None)
+    if back.startswith("/") and not back.startswith("//"):
+        return redirect(back)
     return redirect(f"/recipes/{key}?servings={servings or ''}&added=1")
 
 
@@ -491,23 +496,32 @@ def shopping_clear(request: Request, what: str = Form("done"), csrf: str = Form(
     return redirect("/shopping")
 
 
+def recipe_view(r: dict, family: list[dict] | None = None, profile: dict | None = None, favs: set | None = None) -> dict:
+    """Повні дані страви для інтерактивних сторінок (вітрина, головна): усе пораховано кодом."""
+    n = kitchen.nutrition(r)
+    am = r.get("amounts") or [[i, ""] for i in r.get("ingredients", [])]
+    v = {
+        "key": r["key"], "name": r["name"], "img": r.get("img"), "cat": r.get("category", ""),
+        "time": r.get("time", ""), "mins": kitchen.minutes(r.get("time")) or 999,
+        "servings": r.get("servings") or 4, "desc": r.get("description", ""), "amounts": am,
+        "subs": {j: sb for j, a in enumerate(am) if (sb := kitchen.ingredient_subs(a[0]))},
+        "allergens": kitchen.recipe_allergens(r), "diets": kitchen.fits_diets(r),
+        "kcal": n and {"kcal": n["kcal"], "p": n["protein_g"], "f": n["fat_g"], "c": n["carbs_g"]},
+        "steps": r.get("steps", []), "table": kitchen.table_style(r),
+        "drinks": [d.get("name") for d in (kitchen.drinks_for(r) or [])[:3] if isinstance(d, dict)],
+        "cols": [c for c, f in kitchen.COLLECTIONS.items() if f(r)],
+    }
+    if family is not None:
+        v["conflicts"] = [f"{c['хто']} — {', '.join(c['що'])}" for c in kitchen.conflicts(r, family, profile)]
+        v["fav"] = r["key"] in (favs or set())
+        v["own"] = r["key"] not in kitchen.RECIPE_KEYS
+    return v
+
+
 # ── Інструкція (доступна й без входу) ───────────────────────────────────────
 @app.get("/help", response_class=HTMLResponse)
 def help_page(request: Request):
-    showcase = []
-    for r in kitchen.RECIPES:
-        n = kitchen.nutrition(r)
-        showcase.append({
-            "key": r["key"], "name": r["name"], "img": r.get("img"), "cat": r.get("category", ""),
-            "time": r.get("time", ""), "mins": kitchen.minutes(r.get("time")) or 999,
-            "servings": r.get("servings"), "desc": r.get("description", ""),
-            "amounts": (am := r.get("amounts") or [[i, ""] for i in r.get("ingredients", [])]),
-            "subs": {j: sb for j, a in enumerate(am) if (sb := kitchen.ingredient_subs(a[0]))},
-            "allergens": kitchen.recipe_allergens(r), "diets": kitchen.fits_diets(r),
-            "kcal": n and {"kcal": n["kcal"], "p": n["protein_g"], "f": n["fat_g"], "c": n["carbs_g"]},
-            "steps": r.get("steps", []), "table": kitchen.table_style(r),
-            "drinks": [d.get("name") for d in (kitchen.drinks_for(r) or [])[:3] if isinstance(d, dict)],
-        })
+    showcase = [recipe_view(r) for r in kitchen.RECIPES]
     cats = sorted({x["cat"] for x in showcase if x["cat"]})
     return render(request, "help.html", total=len(kitchen.RECIPES), showcase=showcase, cats=cats)
 

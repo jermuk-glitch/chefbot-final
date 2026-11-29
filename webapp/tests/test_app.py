@@ -442,3 +442,13 @@ def test_table_style():
     assert kitchen.table_style(salmon)["style"] == "Тиха розкіш"
     assert kitchen.table_style(None, "сніданок")["style"] == "Ранкова легкість"
     assert kitchen.table_style(None, "")["style"] == "Родинна класика"
+
+
+def test_home_three_columns(browser):
+    browser.register(uname())
+    html = browser.c.get("/chat").text
+    for marker in ('id="hl-rows"', 'id="hrec"', 'id="chatform"', 'id="cv-r"', 'id="pickbox"', 'id="book-data"'):
+        assert marker in html
+    import json, re
+    data = json.loads(re.search(r'id="book-data">(.*?)</script>', html, re.S).group(1))
+    assert len(data) >= 78 and all("table" in d and "cols" in d for d in data)

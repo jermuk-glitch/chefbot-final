@@ -1,45 +1,78 @@
 {% extends "base.html" %}
-{% block title %}Чат · ChefBot{% endblock %}
+{% block title %}ChefBot · у кожній страві{% endblock %}
 {% block mainclass %}{% endblock %}
 {% block content %}
 <section class="chathero">
   <div class="ch-text">
     <p class="eyebrow">{{ hello }}, {{ hello_name }}</p>
-    <h1>ChefBot <em>у кожній страві</em></h1>
-    <p>Що готуємо {{ moment }}? Підберу страву з того, що є вдома, перерахую порції й міри та знайду заміну — з урахуванням вашої родини.</p>
+    <h1>ChefBot<em>у кожній страві</em></h1>
+    <p>Рецептурник родинної кухні: рецепти з перевіреної бази, точні грами й замінники. Модель розуміє запит, а рахує код.</p>
   </div>
 </section>
-<div class="pickwrap">
-  <form class="ch-pickbox" id="pickbox" action="/recipes" method="get">
-    <p class="ch-lbl">Допоможу обрати</p>
-    <div class="pk-g" data-g="time"><span>Час</span>
-      <button type="button" class="pk" data-v="до 20 хвилин" data-col="До 20 хвилин">до 20 хв</button>
-      <button type="button" class="pk" data-v="до 45 хвилин">до 45 хв</button>
-      <button type="button" class="pk" data-v="без поспіху">не поспішаю</button></div>
-    <div class="pk-g" data-g="who"><span>Для кого</span>
-      <button type="button" class="pk" data-v="для себе">для себе</button>
-      <button type="button" class="pk" data-v="на двох">на двох</button>
-      <button type="button" class="pk" data-v="для всієї родини">для родини</button></div>
-    <div class="pk-g" data-g="mood"><span>Настрій</span>
-      <button type="button" class="pk" data-v="щось легке" data-col="Легке">легке</button>
-      <button type="button" class="pk" data-v="щось ситне">ситне</button>
-      <button type="button" class="pk" data-v="святкове" data-col="Родинне свято">святкове</button>
-      <button type="button" class="pk" data-v="десерт" data-cat="Десерт">солодке</button></div>
-    <input type="hidden" name="col" id="pk-col"><input type="hidden" name="cat" id="pk-cat">
-    <button class="btn gold pk-go" id="pk-go">Підібрати страву →</button>
-  </form>
-</div>
-<div class="chatlayout">
-  <section class="chat card">
+<div class="home3">
+  <aside class="card h-list" aria-label="Рецепти">
+    <input id="hl-q" type="search" placeholder="Страва або продукт: лосось, сир…" aria-label="Пошук страви">
+    <div class="hl-pick" id="pickbox">
+      <p class="ch-lbl">Допоможу обрати</p>
+      <div class="pk-g" data-g="time"><span>Час</span>
+        <button type="button" class="pk" data-f="20" data-v="до 20 хвилин">до 20 хв</button>
+        <button type="button" class="pk" data-f="45" data-v="до 45 хвилин">до 45 хв</button>
+        <button type="button" class="pk" data-f="any" data-v="без поспіху">не поспішаю</button></div>
+      <div class="pk-g" data-g="who"><span>Для кого</span>
+        <button type="button" class="pk" data-f="1" data-v="для себе">для себе</button>
+        <button type="button" class="pk" data-f="2" data-v="на двох">на двох</button>
+        <button type="button" class="pk" data-f="fam" data-v="для всієї родини">для родини</button></div>
+      <div class="pk-g" data-g="mood"><span>Настрій</span>
+        <button type="button" class="pk" data-f="light" data-v="щось легке">легке</button>
+        <button type="button" class="pk" data-f="hearty" data-v="щось ситне">ситне</button>
+        <button type="button" class="pk" data-f="fest" data-v="святкове">святкове</button>
+        <button type="button" class="pk" data-f="sweet" data-v="десерт">солодке</button></div>
+      <button type="button" class="hl-ask" id="pk-go">Запитати ChefBot про вибір →</button>
+    </div>
+    <div class="hl-cats" id="hl-cats">
+      <button type="button" class="pill on" data-cat="">Усі</button>
+      {% for c in cats %}<button type="button" class="pill" data-cat="{{ c }}">{{ c }}</button>{% endfor %}
+    </div>
+    <p class="hl-count"><span id="hl-n"></span> <a class="btn gold sm" href="/my-recipes/new">+ Додати рецепт</a></p>
+    <div class="hl-rows" id="hl-rows"></div>
+  </aside>
+
+  <article class="card h-rec" id="hrec" aria-live="polite">
+    <div class="hr-ph" id="hr-ph"></div>
+    <div class="hr-body">
+      <p class="eyebrow" id="hr-cat"></p>
+      <h2 id="hr-name"></h2>
+      <p class="hr-desc" id="hr-desc"></p>
+      <p id="hr-safe" class="small"></p>
+      <div class="hr-meta"><span>Час <b id="hr-time"></b></span>
+        <span class="sc-serv">Порції <button type="button" class="sc-step" data-d="-1" aria-label="Менше порцій">−</button><b id="hr-n"></b><button type="button" class="sc-step" data-d="1" aria-label="Більше порцій">+</button></span></div>
+      <div class="hr-actions">
+        <form method="post" id="hr-shop"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="servings" id="hr-shop-n"><input type="hidden" name="back" id="hr-shop-back"><button class="btn gold">Додати в покупки</button></form>
+        <form method="post" id="hr-fav"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" id="hr-fav-back"><button class="btn ghost" id="hr-fav-b">♡ В улюблені</button></form>
+        <a class="btn ghost" id="hr-open" href="#">Відкрити повністю</a>
+      </div>
+      <h3>Інгредієнти</h3>
+      <ul class="hr-ing sc-ing" id="hr-ing"></ul>
+      <div class="hr-kbzv" id="hr-kbzv"></div>
+      <h3>Приготування</h3>
+      <ol class="hr-steps" id="hr-steps"></ol>
+      <div id="hr-drinks"></div>
+      <div id="hr-table" class="sc-table"></div>
+    </div>
+  </article>
+
+  <div class="h-right">
+  <section class="chat card h-chat">
     <p class="eyebrow">Запитати ChefBot</p>
     {% if not has_key %}
     <p class="alert">Щоб почати, створіть свій безкоштовний ключ Gemini — це 1 хвилина. <a href="/settings">Створити ключ →</a></p>
     {% endif %}
+    {% if added %}<p class="ok">Інгредієнти додано в <a href="/shopping">Покупки</a>.</p>{% endif %}
     {% if ready %}<p class="ok">Ключ підключено. ChefBot готовий — запитайте, що приготувати.</p>{% endif %}
     <div id="messages" class="messages" aria-live="polite">{% if not history %}
       <div class="msg assistant welcome"><p>{{ hello }}! Я ChefBot — ваш помічник біля плити.</p>
       <p>Розкажіть, що є в холодильнику, скільки у вас часу або для кого готуєте, — запропоную страву з перевіреної бази, перерахую порції й міри та підкажу, чим замінити продукт, якого немає.</p>
-      {% if picks %}<p class="muted small">Сьогодні радимо {{ moment }}: {% for p in picks %}<a href="/recipes/{{ p.key }}">{{ p.name }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}</div>
+      {% if picks %}<p class="muted small">Сьогодні радимо {{ moment }}: {% for p in picks %}<a href="#{{ p.key }}" data-open="{{ p.key }}">{{ p.name }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}</div>
     {% endif %}</div>
     <div id="examples" class="examples">
       <button type="button" class="chip">Що приготувати на недільний сніданок для всієї родини?</button>
@@ -59,7 +92,16 @@
       <button class="btn" id="send" {{ 'disabled' if not has_key }}>Надіслати</button>
     </form>
   </section>
-  <aside class="side card">
+    <section class="card conv" aria-label="Перерахунок мір">
+      <h3>Перерахунок мір</h3>
+      <p class="muted small">Склянка — 250 мл, американська cup — 240 мл. Для об'єму → ваги оберіть продукт.</p>
+      <div class="conv-row"><input id="cv-a" type="number" min="0" step="any" value="2" aria-label="Кількість">
+        <select id="cv-f" aria-label="З одиниці"></select></div>
+      <select id="cv-i" aria-label="Продукт"></select>
+      <select id="cv-t" aria-label="В одиницю"></select>
+      <p class="conv-res" id="cv-r"></p>
+    </section>
+    <aside class="side card">
     <p class="eyebrow">Мій кабінет</p>
     <h3>Профіль</h3>
     <div id="profilebox"></div>
@@ -75,6 +117,7 @@
       <button class="link small">Очистити історію чату</button>
     </form>
   </aside>
+  </div>
   <section class="debug card" id="debug" aria-live="polite">
     <div class="debug-head"><h3>Debug</h3><span class="muted small" id="debug-title">надішліть повідомлення</span></div>
     <div id="debug-body" class="debug-body">
@@ -82,33 +125,12 @@
     </div>
   </section>
 </div>
+<script type="application/json" id="book-data">{{ book | tojson }}</script>
+<script type="application/json" id="conv-data">{{ conv | tojson }}</script>
+<script>window.HOME = {familyN: {{ family_n }}, moment: {{ moment | tojson }}, firstKey: {{ (picks[0].key if picks else '') | tojson }}};</script>
 {% endblock %}
 {% block scripts %}
-<script>
-(() => {
-  const box = document.getElementById('pickbox'); if (!box) return;
-  const sel = {};
-  box.querySelectorAll('.pk').forEach(b => b.addEventListener('click', () => {
-    const g = b.closest('.pk-g').dataset.g, on = sel[g] === b;
-    box.querySelectorAll(`[data-g="${g}"] .pk`).forEach(x => x.classList.remove('on'));
-    if (on) delete sel[g]; else { sel[g] = b; b.classList.add('on'); }
-  }));
-  box.addEventListener('submit', e => {
-    const input = document.getElementById('input'), form = document.getElementById('chatform');
-    const parts = ['time', 'who', 'mood'].filter(g => sel[g]).map(g => sel[g].dataset.v);
-    if (input && !input.disabled) {
-      e.preventDefault();
-      input.value = parts.length ? `Що приготувати ${parts.join(', ')}? Запропонуй 3 страви з бази.` : `Що приготувати {{ moment }}? Запропонуй 3 страви з бази.`;
-      form.requestSubmit(); form.scrollIntoView({behavior: 'smooth', block: 'start'});
-      return;
-    }
-    const pick = ['mood', 'time'].map(g => sel[g]).find(b => b && (b.dataset.col || b.dataset.cat));
-    document.getElementById('pk-col').value = pick && pick.dataset.col || '';
-    document.getElementById('pk-cat').value = pick && pick.dataset.cat || '';
-    box.querySelectorAll('input[type=hidden]').forEach(i => { if (!i.value) i.disabled = true; });
-  });
-})();
-</script>
+<script src="/static/home.js"></script>
 <script id="history" type="application/json">{{ history | tojson }}</script>
 <script id="sidedata" type="application/json">{{ side | tojson }}</script>
 <script>window.CSRF = {{ csrf | tojson }};</script>

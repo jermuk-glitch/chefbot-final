@@ -1,0 +1,178 @@
+/* Головна ChefBot: список страв, картка рецепта, вибір за настроєм і перерахунок мір.
+   Усі числа — з даних сервера (база рецептів, таблиці мір); тут лише відображення й масштабування порцій. */
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const D = JSON.parse($("book-data").textContent || "[]");
+  const CV = JSON.parse($("conv-data").textContent || "{}");
+  const H = window.HOME || {};
+  const byKey = Object.fromEntries(D.map((r, i) => [r.key, i]));
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const low = (s) => String(s || "").toLowerCase();
+
+  // ── масштабування кількостей ──
+  const FR = { "½": 0.5, "¼": 0.25, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3 };
+  const fmt = (v) => { const r = v >= 100 ? Math.round(v / 10) * 10 : v >= 10 ? Math.round(v) : Math.round(v * 10) / 10; return Number.isInteger(r) ? String(r) : String(r).replace(".", ","); };
+  const scale = (q, k) => (!q || k === 1) ? q : q.replace(/^(\d+)?\s*([½¼¾⅓⅔])|^(\d+(?:[.,]\d+)?)/, (m, a, f, n) => fmt((n ? parseFloat(n.replace(",", ".")) : (+(a || 0) + FR[f])) * k));
+
+  // ── фільтри ──
+  const st = { q: "", cat: "", time: "", who: "", mood: "", cur: null, n: 4 };
+  const MOOD = {
+    light: (r) => r.cols.includes("Легке"),
+    hearty: (r) => r.cat !== "Десерт" && ((r.kcal && r.kcal.kcal >= 450) || ["Родинне", "Святкове", "Вечеря"].includes(r.cat)),
+    fest: (r) => r.cols.includes("Родинне свято") || r.cols.includes("Вечеря при свічках"),
+    sweet: (r) => r.cat === "Десерт",
+  };
+  const visible = () => D.map((r, i) => i).filter((i) => {
+    const r = D[i];
+    if (st.cat && r.cat !== st.cat) return false;
+    if (st.time === "20" && r.mins > 20) return false;
+    if (st.time === "45" && r.mins > 45) return false;
+    if (st.mood && !MOOD[st.mood](r)) return false;
+    if (st.q) {
+      const hay = low(r.name + " " + r.desc + " " + r.amounts.map((a) => a[0]).join(" "));
+      if (!st.q.split(/\s+/).every((w) => hay.includes(w.slice(0, Math.max(3, w.length - 2))))) return false;
+    }
+    return true;
+  });
+  const whoServings = (r) => st.who === "1" ? 1 : st.who === "2" ? 2 : st.who === "fam" ? Math.max(2, (H.familyN || 0) + 1, H.familyN ? 0 : 4) : r.servings;
+
+  function drawList() {
+    const v = visible(), box = $("hl-rows");
+    box.textContent = "";
+    $("hl-n").textContent = `${v.length} з ${D.length} рецептів`;
+    v.forEach((i) => {
+      const r = D[i], b = el("button", "hl-row");
+      b.type = "button"; b.dataset.k = r.key;
+      if (i === st.cur) b.setAttribute("aria-current", "true");
+      if (r.img) { const im = el("img", "thumb"); im.src = `/static/img/${r.img}`; im.alt = ""; im.loading = "lazy"; b.append(im); }
+      else b.append(el("span", "thumb mono", r.name[0]));
+      const t = el("span", "hl-t"); t.append(el("b", null, r.name));
+      const m = el("span", "hl-m", `${r.cat} · ${r.time}`);
+      if (r.own) m.append(el("em", "mine", "мій"));
+      if (r.conflicts && r.conflicts.length) m.append(el("em", "mine warnx", "⚠"));
+      t.append(m); b.append(t);
+      b.addEventListener("click", () => { select(i); if (innerWidth < 1100) $("hrec").scrollIntoView({ behavior: "smooth", block: "start" }); });
+      box.append(b);
+    });
+    if (!v.length) box.append(el("p", "muted small", "Нічого не знайдено. Спробуйте інший продукт або зніміть фільтр."));
+  }
+
+  function drawIng() {
+    const r = D[st.cur], k = st.n / (r.servings || 4), ul = $("hr-ing");
+    ul.textContent = "";
+    r.amounts.forEach(([name, q], j) => {
+      const li = el("li"); li.append(el("span", "n", name), el("span", "dots"), el("span", "q", scale(q, k) || "—"));
+      const subs = r.subs[j];
+      if (subs && subs.length) {
+        const t = el("button", "sub-t", "немає? чим замінити"); t.type = "button";
+        const box = el("div", "sub-box"); box.hidden = true;
+        subs.forEach((x) => { const p = el("p"); p.append(el("b", null, x["замінник"]), document.createTextNode(` — ${x["пропорція"]}. Підходить: ${x["підходить"]}.${x["вплив"] && x["вплив"] !== "—" ? " Нюанс: " + x["вплив"] + "." : ""}`)); box.append(p); });
+        t.addEventListener("click", () => { box.hidden = !box.hidden; t.classList.toggle("on", !box.hidden); });
+        li.classList.add("has-sub"); li.append(t, box);
+      }
+      ul.append(li);
+    });
+    $("hr-n").textContent = st.n;
+    $("hr-shop-n").value = st.n;
+  }
+
+  function select(i) {
+    if (i == null || !D[i]) return;
+    const r = D[i]; st.cur = i; st.n = whoServings(r);
+    $("hr-ph").style.backgroundImage = r.img ? `url('/static/img/${r.img}')` : "none";
+    $("hr-ph").classList.toggle("noimg", !r.img);
+    $("hr-cat").textContent = r.cat; $("hr-name").textContent = r.name; $("hr-desc").textContent = r.desc;
+    $("hr-time").textContent = r.time;
+    const safe = $("hr-safe"); safe.className = "small";
+    if (r.conflicts && r.conflicts.length) { safe.textContent = "⚠ Не для всіх: " + r.conflicts.join("; "); safe.classList.add("famalert"); }
+    else if (H.familyN) { safe.textContent = "✓ Безпечно для всієї вашої родини"; safe.classList.add("famok"); }
+    else safe.textContent = "";
+    drawIng();
+    const kb = $("hr-kbzv"); kb.textContent = "";
+    if (r.kcal) {
+      [[r.kcal.kcal, "ккал"], [r.kcal.p, "г білків"], [r.kcal.f, "г жирів"], [r.kcal.c, "г вуглеводів"]].forEach(([v, l]) => { const s = el("span"); s.append(el("b", null, v), document.createTextNode(" " + l)); kb.append(s); });
+      kb.append(el("small", null, "на порцію · оцінка за таблицею продуктів"));
+    }
+    if (r.allergens.length) kb.append(el("small", null, "Алергени: " + r.allergens.join(", ")));
+    const ol = $("hr-steps"); ol.textContent = ""; r.steps.forEach((t) => ol.append(el("li", null, t)));
+    const dr = $("hr-drinks"); dr.textContent = "";
+    if (r.drinks.length) { dr.append(el("h3", null, "До страви пасує")); const w = el("div", "hr-tags"); r.drinks.forEach((d) => w.append(el("span", "hr-tag", d))); dr.append(w); }
+    const tb = $("hr-table"); tb.textContent = "";
+    if (r.table) {
+      tb.append(el("h3", null, `Як накрити стіл · ${r.table.style}`));
+      [["Скатертина", "скатертина"], ["Посуд", "посуд"], ["Келихи", "келихи"], ["Декор", "декор"]].forEach(([l, k]) => { const p = el("p", "small"); p.append(el("b", null, l + ": "), document.createTextNode(r.table[k])); tb.append(p); });
+      tb.append(el("p", "small muted", "💡 " + r.table["порада"]));
+    }
+    $("hr-shop").action = `/recipes/${r.key}/shop`; $("hr-shop-back").value = `/chat?added=1#${r.key}`;
+    $("hr-fav").action = `/recipes/${r.key}/favorite`; $("hr-fav-back").value = `/chat#${r.key}`;
+    $("hr-fav-b").textContent = r.fav ? "♥ В улюблених" : "♡ В улюблені";
+    $("hr-open").href = `/recipes/${r.key}?servings=${st.n}`;
+    document.querySelectorAll(".hl-row").forEach((b) => b.toggleAttribute("aria-current", b.dataset.k === r.key));
+    if (location.hash !== "#" + r.key) history.replaceState(null, "", "#" + r.key);
+  }
+
+  document.querySelectorAll("#hrec .sc-step").forEach((b) => b.addEventListener("click", () => {
+    st.n = Math.max(1, Math.min(40, st.n + +b.dataset.d)); drawIng(); $("hr-open").href = `/recipes/${D[st.cur].key}?servings=${st.n}`;
+  }));
+  $("hl-q").addEventListener("input", (e) => { st.q = low(e.target.value.trim()); drawList(); });
+  document.querySelectorAll("#hl-cats .pill").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("#hl-cats .pill").forEach((x) => x.classList.toggle("on", x === b));
+    st.cat = b.dataset.cat; drawList();
+  }));
+  document.querySelectorAll("#pickbox .pk").forEach((b) => b.addEventListener("click", () => {
+    const g = b.closest(".pk-g").dataset.g, on = b.classList.contains("on");
+    b.closest(".pk-g").querySelectorAll(".pk").forEach((x) => x.classList.remove("on"));
+    if (!on) b.classList.add("on");
+    st[g] = on ? "" : b.dataset.f;
+    if (g === "time" && st.time === "any") st.time = "";
+    drawList();
+    if (g === "who" && st.cur != null) { st.n = whoServings(D[st.cur]); drawIng(); }
+    else { const v = visible(); if (v.length && !v.includes(st.cur)) select(v[0]); }
+  }));
+  $("pk-go").addEventListener("click", () => {
+    const input = $("input"), form = $("chatform");
+    const parts = [...document.querySelectorAll("#pickbox .pk.on")].map((b) => b.dataset.v);
+    const q = parts.length ? `Що приготувати ${parts.join(", ")}? Запропонуй 3 страви з бази.` : `Що приготувати ${H.moment || ""}? Запропонуй 3 страви з бази.`;
+    if (input && !input.disabled) { input.value = q; form.requestSubmit(); }
+    else if (input) { input.value = q; }
+    $("chatform").scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-open]"); if (!a) return;
+    const i = byKey[a.dataset.open]; if (i === undefined) return;
+    e.preventDefault(); select(i); $("hrec").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  window.addEventListener("hashchange", () => { const i = byKey[location.hash.slice(1)]; if (i !== undefined && i !== st.cur) select(i); });
+
+  // ── перерахунок мір (ті самі таблиці, що й у інструменті convert_units) ──
+  const VU = ["склянка", "cup", "ст. л.", "ч. л.", "мл", "л", "fl oz"], MU = ["г", "кг", "oz", "lb"], TU = ["°F", "°C"];
+  const fill = (sel, items, val) => { sel.textContent = ""; items.forEach((u) => { const o = el("option", null, u); o.value = u; sel.append(o); }); if (val) sel.value = val; };
+  fill($("cv-f"), [...VU, ...MU, ...TU], "склянка");
+  fill($("cv-i"), ["— продукт —", ...Object.keys(CV.dens || {})], "борошно");
+  fill($("cv-t"), [...MU, ...VU, ...TU], "г");
+  function conv() {
+    const a = parseFloat($("cv-a").value), f = $("cv-f").value, t = $("cv-t").value, ing = $("cv-i").value, out = $("cv-r");
+    if (!(a >= 0)) { out.textContent = ""; return; }
+    let res = null, unit = t;
+    if (f === "°F" && t === "°C") res = Math.round((a - 32) * 5 / 9);
+    else if (f === "°C" && t === "°F") res = Math.round(a * 9 / 5 + 32);
+    else if (TU.includes(f) || TU.includes(t)) { out.textContent = f === t ? `${a} ${t}` : "Температуру переводимо лише між °F і °C."; return; }
+    else {
+      const fv = CV.vol[f], tv = CV.vol[t], fm = CV.mass[f], tm = CV.mass[t], d = CV.dens[ing];
+      if (fv && tv) res = a * fv / tv;
+      else if (fm && tm) res = a * fm / tm;
+      else if (!d) { out.textContent = "Оберіть продукт — без нього об'єм у вагу точно не перевести."; return; }
+      else res = fv ? a * fv * d / tm : a * fm / d / tv;
+    }
+    const lbl = d0 => (CV.dens[ing] && !(CV.vol[f] && CV.vol[t]) && !(CV.mass[f] && CV.mass[t]) && !TU.includes(f)) ? ` (${ing})` : "";
+    const r1 = Math.abs(res) >= 10 ? Math.round(res) : Math.round(res * 10) / 10;
+    out.textContent = `${fmt(a)} ${f}${lbl()} ≈ ${String(r1).replace('.', ',')} ${unit}`;
+  }
+  ["cv-a", "cv-f", "cv-i", "cv-t"].forEach((id) => $(id).addEventListener("input", conv));
+  conv();
+
+  // ── старт ──
+  drawList();
+  const h = byKey[location.hash.slice(1)];
+  select(h !== undefined ? h : (byKey[H.firstKey] !== undefined ? byKey[H.firstKey] : visible()[0]));
+})();

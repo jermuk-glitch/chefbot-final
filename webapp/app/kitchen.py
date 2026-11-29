@@ -233,6 +233,9 @@ def table_style(r: dict | None = None, mood: str = "") -> dict:
 
 
 # ── Пошук ────────────────────────────────────────────────────────────────────
+RECIPE_KEYS = {r["key"] for r in RECIPES}
+
+
 def all_recipes(own: list[dict] | None = None) -> list[dict]:
     return RECIPES + list(own or [])
 
