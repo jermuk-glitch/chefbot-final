@@ -1,0 +1,26 @@
+# «Будильник» для безкоштовного Render: кожні 10 хвилин відвідує /healthz,
+# щоб сервер не засинав і сайт відкривався без хвилинної затримки.
+# Вимкнути: GitHub → Actions → Keep ChefBot awake → ⋯ → Disable workflow.
+name: Keep ChefBot awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping /healthz
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 https://chefbot-web.onrender.com/healthz || true)
+            echo "Спроба $i: HTTP $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 10
+          done
+          echo "Сайт не відповів 200 — можливо, саме перезапускається"; exit 0
