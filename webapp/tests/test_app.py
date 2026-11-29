@@ -433,4 +433,4 @@ def test_chat_hero_with_picks(browser):
     browser.register(uname())
     html = browser.c.get("/chat").text
     assert "chathero" in html and "у кожній страві" in html
-    assert html.count('class="ch-pick"') == 3
+    assert 'class="ch-pick"' not in html and "welcome" in html

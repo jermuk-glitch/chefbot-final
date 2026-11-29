@@ -298,8 +298,8 @@ a.dish { color: var(--gold-ink, #8a6a1f); text-decoration: underline; text-decor
 @media (max-width: 640px) { .sc-cols { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; } .colchip { flex: none; padding: 7px 13px; } }
 
 /* Чат: атмосферна обкладинка, як у першій версії */
-.chathero { position: relative; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; align-items: end;
-  padding: 56px max(24px, calc((100vw - 1232px) / 2)) 64px; color: #F4EDE1;
+.chathero { position: relative; display: grid; grid-template-columns: minmax(0, 640px); gap: 28px; align-items: end;
+  padding: 72px max(24px, calc((100vw - 1232px) / 2)) 80px; color: #F4EDE1;
   background: linear-gradient(90deg, rgba(10,8,6,.88) 0%, rgba(10,8,6,.55) 55%, rgba(10,8,6,.25) 100%), #0d0b09 url(/static/img/cover.jpg) center 40%/cover;
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent 100%);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent 100%); margin-bottom: -40px; }

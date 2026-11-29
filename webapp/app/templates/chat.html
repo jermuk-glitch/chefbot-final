@@ -8,16 +8,6 @@
     <h1>ChefBot <em>у кожній страві</em></h1>
     <p>Що готуємо {{ moment }}? Підберу страву з того, що є вдома, перерахую порції й міри та знайду заміну — з урахуванням вашої родини.</p>
   </div>
-  {% if picks %}
-  <div class="ch-picks">
-    <p class="ch-lbl">Сьогодні радимо {{ moment }}</p>
-    <div class="ch-row">
-    {% for p in picks %}
-      <a class="ch-pick" href="/recipes/{{ p.key }}"><span class="ph" style="background-image:url('/static/img/{{ p.img }}')"></span><b>{{ p.name }}</b><small>Час {{ p.time }}</small></a>
-    {% endfor %}
-    </div>
-  </div>
-  {% endif %}
 </section>
 <div class="chatlayout">
   <section class="chat card">
