@@ -138,7 +138,11 @@ class Handler(BaseHTTPRequestHandler):
         model = re.search(r"models/([^:/]+):", self.path)
         model = model.group(1) if model else ""
         REQUESTS[-1]["model"] = model
-        if self.headers.get("x-goog-api-key") == "BAD_KEY":
+        if (self.headers.get("x-goog-api-key") or "").startswith("AIzaNOFREE"):
+            payload, status = {"error": {"code": 403, "message": "The Gemini API free tier is not available for this project. "
+                                         "To use the Gemini API, please set up billing to upgrade to the paid tier.",
+                                         "status": "PERMISSION_DENIED"}}, 403
+        elif self.headers.get("x-goog-api-key") == "BAD_KEY":
             payload, status = {"error": {"code": 400, "message": "API key not valid. Please pass a valid API key.",
                                          "status": "INVALID_ARGUMENT"}}, 400
         elif model in UNAVAILABLE:

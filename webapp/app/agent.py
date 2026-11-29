@@ -353,6 +353,17 @@ def verify_key(api_key: str) -> tuple[str, str]:
     if r.status_code == 200:
         names = [m.get("name", "").split("/")[-1] for m in r.json().get("models", [])]
         flash = [n for n in names if "flash" in n]
+        probe = next((n for n in flash if "lite" in n), flash[0] if flash else None)
+        if probe:  # список моделей доступний і без безкоштовного рівня — тому пробний запит на 1 токен
+            try:
+                g = httpx.post(f"{base}/v1beta/models/{probe}:generateContent", headers={"x-goog-api-key": key},
+                               json={"contents": [{"parts": [{"text": "ok"}]}],
+                                     "generationConfig": {"maxOutputTokens": 1}}, timeout=20)
+                gt = g.text.lower()
+                if g.status_code == 403 and ("free tier is not available" in gt or "billing" in gt):
+                    return "invalid", friendly_error(g.text)
+            except httpx.HTTPError:
+                pass
         tail = f" Доступно моделей Gemini: {len(names)}." if names else ""
         return "ok", "Ключ працює." + tail + (f" Наприклад: {', '.join(flash[:3])}." if flash else "")
     if r.status_code in (400, 401, 403):

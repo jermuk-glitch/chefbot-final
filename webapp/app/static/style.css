@@ -544,3 +544,5 @@ details.debug:not([open]) { padding-top: 14px; padding-bottom: 14px; }
   .hr-actions > :first-child { grid-column: 1 / -1; }
   .hr-actions .btn { width: 100%; justify-content: center; text-align: center; }
 }
+
+@media (max-width: 640px) { .composer { flex-wrap: wrap; } .composer textarea { flex: 1 1 100%; } .composer .btn, .composer button { flex: 1 1 100%; } }

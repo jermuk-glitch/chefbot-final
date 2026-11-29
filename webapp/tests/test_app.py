@@ -366,6 +366,8 @@ def test_key_wizard_check_and_save(browser):
     assert verify_key(good)[0] == "ok"
     assert verify_key("AQ.Ab8RN6Lx_example-new-format.key1234")[0] == "ok"  # новий формат ключів AI Studio
     assert verify_key(bad)[0] == "invalid"
+    st, msg = verify_key("AIzaNOFREEKEY1234567890123456789012")  # ключ дійсний, але без безкоштовного рівня
+    assert st == "invalid" and "безкоштовний рівень" in msg
     browser.register(uname())
     page = browser.c.get("/settings").text
     assert "aistudio.google.com/api-keys" in page and "Перевірити ключ" in page and "Ключа ще немає" in page

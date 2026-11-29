@@ -178,7 +178,9 @@
     }
     const lbl = d0 => (CV.dens[ing] && !(CV.vol[f] && CV.vol[t]) && !(CV.mass[f] && CV.mass[t]) && !TU.includes(f)) ? ` (${ing})` : "";
     const r1 = Math.abs(res) >= 10 ? Math.round(res) : Math.round(res * 10) / 10;
-    out.textContent = `${fmt(a)} ${f}${lbl()} ≈ ${String(r1).replace('.', ',')} ${unit}`;
+    const fu = f === "склянка" ? (a % 1 ? "склянки" : (a % 10 === 1 && a % 100 !== 11) ? "склянка"
+      : ([2, 3, 4].includes(a % 10) && ![12, 13, 14].includes(a % 100)) ? "склянки" : "склянок") : f;
+    out.textContent = `${fmt(a)} ${fu}${lbl()} ≈ ${String(r1).replace('.', ',')} ${unit}`;
   }
   ["cv-a", "cv-f", "cv-i", "cv-t"].forEach((id) => $(id).addEventListener("input", conv));
   conv();
