@@ -53,6 +53,7 @@ var nt=document.getElementById('navtoggle');if(nt)nt.addEventListener('click',fu
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}
 document.getElementById('themebtn').addEventListener('click',function(){var r=document.documentElement;var n=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=n;try{localStorage.setItem('chefbot-theme',n)}catch(e){}{% if user %}fetch('/prefs',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':{{ csrf|tojson }}},body:JSON.stringify({theme:n})}).catch(function(){});{% endif %}});
 </script>
+{% if user %}<script src="/static/quick.js" defer></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

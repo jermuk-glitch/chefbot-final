@@ -600,3 +600,14 @@ details.debug:not([open]) { padding-top: 14px; padding-bottom: 14px; }
 .form .remember{display:flex;flex-direction:row;align-items:center;gap:.55rem;font-weight:500;cursor:pointer;margin-top:.2rem}
 .form .remember input{width:1.05rem;height:1.05rem;margin:0;accent-color:var(--accent,#b08d57);flex:none}
 .form .remember-note{margin:-.25rem 0 .4rem;line-height:1.45}
+
+/* коротке підтвердження дії */
+#cb-toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;pointer-events:none;
+  background:#1b1712;color:#f6efe3;border:1px solid rgba(201,168,106,.45);padding:.7rem 1.15rem;border-radius:999px;font-size:.95rem;
+  box-shadow:0 10px 30px rgba(0,0,0,.25);transition:opacity .25s,transform .25s;z-index:1000;max-width:calc(100vw - 32px);text-align:center}
+#cb-toast.show{opacity:1;transform:translate(-50%,0)}
+@media (min-width:900px){#cb-toast{bottom:32px}}
+
+/* підзаголовок на головній — курсивом і дрібніше */
+.chathero .ch-text p.ch-lead { font-family: var(--serif); font-style: italic; font-size: 1.05rem; line-height: 1.55; letter-spacing: .01em; max-width: 470px; color: #DCD0BC; }
+@media (max-width: 900px) { .chathero .ch-text p.ch-lead { font-size: .95rem; } }

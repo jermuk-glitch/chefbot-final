@@ -638,3 +638,18 @@ def test_prefs_theme_and_dish_persist_across_logins(browser):
     _login(b2, name)
     html = b2.c.get("/chat").text                                 # інший пристрій — той самий стан
     assert 'data-theme="dark"' in html and 'firstKey: "r34"' in html
+
+
+def test_favorite_and_shop_json_without_reload(browser):
+    browser.register(uname())
+    page = browser.c.get("/recipes/r101").text
+    token = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+    h = {"Accept": "application/json"}
+    r = browser.c.post("/recipes/r101/favorite", data={"csrf": token, "back": "/recipes/r101"}, headers=h)
+    assert r.json() == {"ok": True, "fav": True, "total": 1}
+    assert browser.c.post("/recipes/r101/favorite", data={"csrf": token}, headers=h).json()["fav"] is False
+    r = browser.c.post("/recipes/r101/shop", data={"csrf": token, "servings": "12"}, headers=h)
+    assert r.json()["ok"] and r.json()["items"] > 0
+    # без JS — як і раніше, перенаправлення назад
+    r = browser.c.post("/recipes/r101/favorite", data={"csrf": token, "back": "/recipes/r101"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/recipes/r101"

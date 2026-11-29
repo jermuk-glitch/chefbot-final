@@ -88,6 +88,9 @@
     $("hr-shop-n").value = st.n;
   }
 
+  // кнопка «В улюблені» змінилася без перезавантаження — оновлюємо й дані страви
+  document.addEventListener("cb:fav", (e) => { const i = byKey[e.detail.key]; if (i != null) D[i].fav = e.detail.fav; });
+
   function select(i) {
     if (i == null || !D[i]) return;
     const r = D[i]; st.cur = i; st.n = whoServings(r);

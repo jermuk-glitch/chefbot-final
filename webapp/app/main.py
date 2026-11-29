@@ -156,6 +156,14 @@ def require_user(request: Request) -> User:
     return user
 
 
+def wants_json(request: Request) -> bool:
+    return "application/json" in (request.headers.get("accept") or "")
+
+
+def safe_back(back: str, default: str) -> str:
+    return back if back.startswith("/") and not back.startswith("//") else default
+
+
 def start_session(request: Request, user_id: int, remember: bool = True):
     """Позначка «Запам'ятати мене» є у формі (remember_box); клієнт без неї отримує звичайний довгий сеанс."""
     request.session.clear()
@@ -449,7 +457,13 @@ def recipe_fav(request: Request, key: str, csrf: str = Form(None), back: str = F
             s.delete(ex)
         elif any(r["key"] == key for r in kitchen.all_recipes(own_recipes_of(s, user.id))):
             s.add(Favorite(user_id=user.id, recipe_key=key[:16]))
-    return redirect(back if back.startswith("/") else "/recipes")
+            s.flush()
+        fav = ex is None and s.scalar(select(Favorite.id).where(Favorite.user_id == user.id,
+                                                                 Favorite.recipe_key == key)) is not None
+        total = len(favorites_of(s, user.id))
+    if wants_json(request):  # кнопка на сторінці міняється без перезавантаження
+        return JSONResponse({"ok": True, "fav": fav, "total": total})
+    return redirect(safe_back(back, "/recipes"))
 
 
 @app.post("/recipes/{key}/shop")
@@ -460,7 +474,9 @@ def recipe_shop(request: Request, key: str, servings: int = Form(0), csrf: str =
     r = next((x for x in pool if x["key"] == key), None)
     if not r:
         raise HTTPException(status_code=404)
-    cb_agent.add_recipe_to_shopping(user.id, r, servings or None)
+    res = cb_agent.add_recipe_to_shopping(user.id, r, servings or None)
+    if wants_json(request):
+        return JSONResponse({"ok": True, "name": r["name"], "items": res.get("items_added"), "total": res.get("items_in_list")})
     if back.startswith("/") and not back.startswith("//"):
         return redirect(back)
     return redirect(f"/recipes/{key}?servings={servings or ''}&added=1")
