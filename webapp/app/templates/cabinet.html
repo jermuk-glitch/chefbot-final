@@ -4,7 +4,6 @@
 <div class="pagehead">
   <div><p class="eyebrow">Мій кабінет · {{ user.username }}</p>
   <h1>{% if p.name %}Вітаю, <em>{{ p.name }}</em>{% else %}Мій <em>кабінет</em>{% endif %}</h1></div>
-  <div class="subnav"><a class="pill on" href="/cabinet">Профіль</a><a class="pill" href="/family">Родина</a><a class="pill" href="/favorites">♥ Улюблені</a><a class="pill" href="/recipes?cat=Мої рецепти">Мої рецепти</a><a class="pill" href="/settings">Ключ Gemini</a></div>
 </div>
 {% if saved %}<p class="ok">Профіль збережено. ChefBot уже враховує його в рецептурнику й чаті.</p>{% endif %}
 <div class="stats">
@@ -52,6 +51,7 @@
       <h2>Кабінет</h2>
       <p class="small muted">Логін: <b>{{ user.username }}</b>{% if since %} · з {{ since.strftime('%d.%m.%Y') }}{% endif %}</p>
       <div class="actions"><a class="btn ghost" href="/my-recipes/new">+ Мій рецепт</a><a class="btn ghost" href="/settings">Ключ і модель</a></div>
+      <form method="post" action="/logout" class="cab-out"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost">Вийти з кабінету</button></form>
     </section>
   </div>
 </div>

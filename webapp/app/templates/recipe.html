@@ -1,52 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ r.name }} · ChefBot<div class="cm" id="cm" hidden role="dialog" aria-modal="true" aria-label="Режим готування">
-  <div class="cm-top"><span class="cm-name">{{ data.name }}</span><span class="cm-count" id="cmCount"></span>
-    <button type="button" class="cm-x" id="cmClose" aria-label="Закрити">✕</button></div>
-  <div class="cm-bar"><i id="cmBar"></i></div>
-  <p class="cm-step" id="cmText" aria-live="polite"></p>
-  <div class="cm-timer" id="cmTimer" hidden><button type="button" class="btn" id="cmTBtn"></button><span id="cmTLeft"></span></div>
-  <div class="cm-nav"><button type="button" class="btn ghost" id="cmPrev">← Назад</button>
-    <button type="button" class="btn" id="cmNext">Далі →</button></div>
-  <p class="muted small cm-hint">Екран не згасне, поки відкрито цей режим. Гортайте свайпом або стрілками.</p>
-</div>
-<script>
-(function(){
-  var open=document.getElementById('cmOpen'); if(!open) return;
-  var box=document.getElementById('cm'), li=[].slice.call(document.querySelectorAll('#cmSteps li')).map(function(x){return x.textContent.trim();});
-  var i=0, lock=null, tid=null, left=0;
-  var $=function(id){return document.getElementById(id);};
-  function mins(t){var m=t.match(/(\d+)(?:\s*[–-]\s*(\d+))?\s*(хв|min|Min|год|h\b|Std|ore|heure)/);
-    if(!m) return 0; var n=+(m[2]||m[1]); return /год|h\b|Std|ore|heure/.test(m[3])?n*60:n;}
-  function fmt(s){var m=Math.floor(s/60), x=s%60; return m+':'+(x<10?'0':'')+x;}
-  function stopT(){clearInterval(tid); tid=null;}
-  function show(){
-    stopT(); $('cmText').textContent=li[i]; $('cmCount').textContent=T('Крок {0} з {1}', i+1, li.length);
-    $('cmBar').style.width=((i+1)/li.length*100)+'%';
-    $('cmPrev').disabled=i===0; $('cmNext').textContent=i===li.length-1?T('Готово ✓'):T('Далі →');
-    var m=mins(li[i]); $('cmTimer').hidden=!m; left=m*60; $('cmTLeft').textContent=m?fmt(left):'';
-    $('cmTBtn').textContent=T('⏱ Таймер {0} хв', m);
-  }
-  $('cmTBtn').onclick=function(){
-    if(tid){stopT(); $('cmTBtn').textContent=T('▶ Продовжити'); return;}
-    $('cmTBtn').textContent=T('⏸ Пауза');
-    tid=setInterval(function(){left--; $('cmTLeft').textContent=fmt(Math.max(left,0));
-      if(left<=0){stopT(); $('cmTLeft').textContent=T('Час вийшов!'); $('cmTimer').classList.add('done');
-        try{navigator.vibrate&&navigator.vibrate([300,150,300]);}catch(e){}
-        try{var a=new (window.AudioContext||window.webkitAudioContext)(), o=a.createOscillator(); o.frequency.value=880; o.connect(a.destination); o.start(); o.stop(a.currentTime+.6);}catch(e){}}},1000);
-  };
-  function go(d){var n=i+d; if(n<0) return; if(n>=li.length){close(); return;} i=n; $('cmTimer').classList.remove('done'); show();}
-  function close(){box.hidden=true; document.body.classList.remove('cm-on'); stopT(); if(lock){lock.release().catch(function(){}); lock=null;}}
-  open.onclick=function(){i=0; box.hidden=false; document.body.classList.add('cm-on'); show();
-    if(navigator.wakeLock) navigator.wakeLock.request('screen').then(function(l){lock=l;}).catch(function(){});};
-  $('cmClose').onclick=close; $('cmPrev').onclick=function(){go(-1);}; $('cmNext').onclick=function(){go(1);};
-  document.addEventListener('keydown',function(e){if(box.hidden) return;
-    if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();go(1);} else if(e.key==='ArrowLeft') go(-1); else if(e.key==='Escape') close();});
-  var x0=null; box.addEventListener('touchstart',function(e){x0=e.touches[0].clientX;},{passive:true});
-  box.addEventListener('touchend',function(e){if(x0===null) return; var dx=e.changedTouches[0].clientX-x0; x0=null;
-    if(Math.abs(dx)>60) go(dx<0?1:-1);});
-})();
-</script>
-{% endblock %}
+{% block title %}{{ r.name }} · ChefBot{% endblock %}
 {% block content %}
 <p><a href="/recipes" class="small">← Рецептурник</a></p>
 <section class="card rhero">
@@ -70,6 +23,8 @@
     <div class="actions">
       <form method="post" action="/recipes/{{ r.key }}/shop"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="servings" value="{{ data.servings }}"><button class="btn">🛒 В покупки</button></form>
       <form method="post" action="/recipes/{{ r.key }}/favorite"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/recipes/{{ r.key }}"><button class="btn ghost">{{ '♥ В улюблених' if r.fav else '♡ В улюблені' }}</button></form>
+      {% if shareable %}<button type="button" class="btn ghost" id="shareOpen">↗ Поділитися</button>{% endif %}
+      <a class="btn ghost" href="#notes">✎ Нотатка{% if note and note.rating %} · ★ {{ note.rating }}{% endif %}</a>
       {% if r.own %}<form method="post" action="/my-recipes/{{ r.key[1:] }}/delete" onsubmit="return confirm('Видалити рецепт?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link small">видалити мій рецепт</button></form>{% endif %}
     </div>
   </div>
@@ -100,45 +55,152 @@
     </dl><p class="small muted">💡 {{ table["порада"] }}</p>{% endif %}
   </section>
 </div>
+<section class="card notes" id="notes">
+  <div class="notes-head"><p class="eyebrow">Мої нотатки до страви</p>
+    {% if note and note.cooked %}<span class="muted small">Готували {{ note.cooked }} раз(и)</span>{% endif %}</div>
+  <form method="post" action="/recipes/{{ r.key }}/note" class="note-form" id="noteForm">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <fieldset class="stars" aria-label="Моя оцінка">
+      {% for n in [5, 4, 3, 2, 1] %}<input type="radio" name="rating" value="{{ n }}" id="st{{ n }}" {{ 'checked' if note and note.rating == n }}><label for="st{{ n }}" title="{{ n }} з 5">★</label>{% endfor %}
+      <input type="radio" name="rating" value="0" id="st0" class="st-clear" {{ 'checked' if not note or not note.rating }}><label for="st0" class="st-x" title="Без оцінки">без оцінки</label>
+    </fieldset>
+    <textarea data-notr name="note" rows="3" maxlength="1000" placeholder="Що змінили і як вийшло: «цукру 150 г замість 200 — вийшло краще», «у моїй духовці — 40 хв»">{{ note.note if note }}</textarea>
+    <div class="note-actions">
+      <button class="btn">Зберегти нотатку</button>
+      <button class="btn ghost" name="action" value="cooked">✓ Приготували сьогодні</button>
+      <span class="muted small" id="noteMsg">{% if note and note.updated %}Оновлено {{ note.updated }}{% endif %}</span>
+    </div>
+    <p class="muted small">Бачите лише ви. ChefBot у чаті враховує нотатку, а в режимі готування показує її перед першим кроком.</p>
+  </form>
+</section>
+
+{% if shareable %}<div class="sharebox" id="shareBox" hidden role="dialog" aria-modal="true" aria-label="Поділитися">
+  <div class="sb-card card">
+    <button type="button" class="cm-x sb-x" id="sbClose" aria-label="Закрити">✕</button>
+    <p class="eyebrow">Поділитися стравою</p>
+    <img src="/r/{{ r.key }}.png?fmt=post&lang={{ lang }}" alt="Картка страви" class="sb-img" loading="lazy">
+    <div class="sb-actions">
+      <button type="button" class="btn" id="sbShare">↗ Поділитися…</button>
+      <a class="btn ghost" id="sbTg" target="_blank" rel="noopener">Telegram</a>
+      <a class="btn ghost" href="/r/{{ r.key }}.png?fmt=post&lang={{ lang }}" download="chefbot-{{ r.key }}.png">⬇ Картка для допису</a>
+      <a class="btn ghost" href="/r/{{ r.key }}.png?fmt=story&lang={{ lang }}" download="chefbot-{{ r.key }}-story.png">⬇ Для сторіс</a>
+      <button type="button" class="btn ghost" id="sbCopy">Копіювати посилання</button>
+    </div>
+    <p class="muted small">Instagram не відкриває посилання в дописах: збережіть картку й додайте її в допис чи сторіс. У Telegram і Facebook посилання саме покаже фото й назву.</p>
+  </div>
+</div>{% endif %}
+
 <div class="cm" id="cm" hidden role="dialog" aria-modal="true" aria-label="Режим готування">
   <div class="cm-top"><span class="cm-name">{{ data.name }}</span><span class="cm-count" id="cmCount"></span>
     <button type="button" class="cm-x" id="cmClose" aria-label="Закрити">✕</button></div>
   <div class="cm-bar"><i id="cmBar"></i></div>
+  {% if note and note.note %}<p class="cm-note" id="cmNote" data-notr>✎ {{ note.note }}</p>{% endif %}
   <p class="cm-step" id="cmText" aria-live="polite"></p>
   <div class="cm-timer" id="cmTimer" hidden><button type="button" class="btn" id="cmTBtn"></button><span id="cmTLeft"></span></div>
   <div class="cm-nav"><button type="button" class="btn ghost" id="cmPrev">← Назад</button>
     <button type="button" class="btn" id="cmNext">Далі →</button></div>
+  <div class="cm-voice">
+    <button type="button" class="cm-vbtn" id="cmMic" aria-pressed="false">🎙 Голосом</button>
+    <button type="button" class="cm-vbtn" id="cmRead" aria-pressed="false">🔊 Читати вголос</button>
+    <span class="muted small" id="cmVHint"></span>
+  </div>
   <p class="muted small cm-hint">Екран не згасне, поки відкрито цей режим. Гортайте свайпом або стрілками.</p>
 </div>
 <script>
 (function(){
-  var open=document.getElementById('cmOpen'); if(!open) return;
-  var box=document.getElementById('cm'), li=[].slice.call(document.querySelectorAll('#cmSteps li')).map(function(x){return x.textContent.trim();});
-  var i=0, lock=null, tid=null, left=0;
   var $=function(id){return document.getElementById(id);};
+  /* ── нотатка без перезавантаження ── */
+  var nf=$('noteForm');
+  if(nf) nf.addEventListener('submit',function(e){
+    var btn=e.submitter; e.preventDefault(); var fd=new FormData(nf); if(btn&&btn.name) fd.set(btn.name,btn.value);
+    fetch(nf.action,{method:'POST',body:fd,headers:{'Accept':'application/json'}}).then(function(r){return r.json();}).then(function(d){
+      $('noteMsg').textContent = btn&&btn.value==='cooked' ? T('Позначено: приготували ✓') : T('Збережено ✓');
+      if(btn&&btn.value==='cooked'&&d.note){var c=document.querySelector('.notes-head .small'); var t=T('Готували {0} раз(и)', d.note.cooked);
+        if(c) c.textContent=t; else {var sp=document.createElement('span'); sp.className='muted small'; sp.textContent=t; document.querySelector('.notes-head').appendChild(sp);}}
+    }).catch(function(){nf.submit();});
+  });
+  /* ── поділитися ── */
+  var sb=$('shareBox'), so=$('shareOpen');
+  if(sb&&so){
+    var url=location.origin+'/r/{{ r.key }}', title=(document.querySelector('.rhero h1')||{}).textContent||'ChefBot';
+    $('sbTg').href='https://t.me/share/url?url='+encodeURIComponent(url)+'&text='+encodeURIComponent(title+' · ChefBot');
+    so.onclick=function(){sb.hidden=false;};
+    $('sbClose').onclick=function(){sb.hidden=true;};
+    sb.addEventListener('click',function(e){if(e.target===sb) sb.hidden=true;});
+    $('sbCopy').onclick=function(){(navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(function(){$('sbCopy').textContent=T('Скопійовано ✓');})
+      .catch(function(){prompt('URL',url);});};
+    $('sbShare').onclick=function(){
+      if(!navigator.share){ $('sbCopy').click(); return; }
+      fetch('/r/{{ r.key }}.png?fmt=post&lang='+document.documentElement.lang).then(function(r){return r.blob();}).then(function(b){
+        var f=new File([b],'chefbot-{{ r.key }}.png',{type:'image/png'});
+        var data={title:title,text:title+' · ChefBot',url:url};
+        if(navigator.canShare&&navigator.canShare({files:[f]})) data.files=[f];
+        return navigator.share(data);
+      }).catch(function(){});
+    };
+  }
+  /* ── режим готування ── */
+  var open=$('cmOpen'); if(!open) return;
+  var box=$('cm'), li=[].slice.call(document.querySelectorAll('#cmSteps li')).map(function(x){return x.textContent.trim();});
+  var i=0, lock=null, tid=null, left=0, reading=false;
+  var LANG={uk:'uk-UA',en:'en-US',fr:'fr-FR',it:'it-IT',de:'de-DE'}[document.documentElement.lang]||'uk-UA';
   function mins(t){var m=t.match(/(\d+)(?:\s*[–-]\s*(\d+))?\s*(хв|min|Min|год|h\b|Std|ore|heure)/);
     if(!m) return 0; var n=+(m[2]||m[1]); return /год|h\b|Std|ore|heure/.test(m[3])?n*60:n;}
   function fmt(s){var m=Math.floor(s/60), x=s%60; return m+':'+(x<10?'0':'')+x;}
   function stopT(){clearInterval(tid); tid=null;}
+  function say(t){ if(!('speechSynthesis' in window)) return; speechSynthesis.cancel(); var u=new SpeechSynthesisUtterance(t); u.lang=LANG; u.rate=.95; speechSynthesis.speak(u); }
   function show(){
     stopT(); $('cmText').textContent=li[i]; $('cmCount').textContent=T('Крок {0} з {1}', i+1, li.length);
     $('cmBar').style.width=((i+1)/li.length*100)+'%';
     $('cmPrev').disabled=i===0; $('cmNext').textContent=i===li.length-1?T('Готово ✓'):T('Далі →');
     var m=mins(li[i]); $('cmTimer').hidden=!m; left=m*60; $('cmTLeft').textContent=m?fmt(left):'';
     $('cmTBtn').textContent=T('⏱ Таймер {0} хв', m);
+    if($('cmNote')) $('cmNote').hidden = i!==0;
+    if(reading) say(li[i]);
   }
-  $('cmTBtn').onclick=function(){
+  function timer(){
+    if(!left) return;
     if(tid){stopT(); $('cmTBtn').textContent=T('▶ Продовжити'); return;}
     $('cmTBtn').textContent=T('⏸ Пауза');
     tid=setInterval(function(){left--; $('cmTLeft').textContent=fmt(Math.max(left,0));
       if(left<=0){stopT(); $('cmTLeft').textContent=T('Час вийшов!'); $('cmTimer').classList.add('done');
         try{navigator.vibrate&&navigator.vibrate([300,150,300]);}catch(e){}
-        try{var a=new (window.AudioContext||window.webkitAudioContext)(), o=a.createOscillator(); o.frequency.value=880; o.connect(a.destination); o.start(); o.stop(a.currentTime+.6);}catch(e){}}},1000);
-  };
+        try{var a=new (window.AudioContext||window.webkitAudioContext)(), o=a.createOscillator(); o.frequency.value=880; o.connect(a.destination); o.start(); o.stop(a.currentTime+.6);}catch(e){}
+        if(reading) say(T('Час вийшов!'));}},1000);
+  }
+  $('cmTBtn').onclick=timer;
   function go(d){var n=i+d; if(n<0) return; if(n>=li.length){close(); return;} i=n; $('cmTimer').classList.remove('done'); show();}
-  function close(){box.hidden=true; document.body.classList.remove('cm-on'); stopT(); if(lock){lock.release().catch(function(){}); lock=null;}}
+  /* голосові команди: «далі», «назад», «повтори», «таймер», «пауза», «закрий» — мовою сторінки */
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition, rec=null, listening=false;
+  var CMD=[
+    [/далі|наступн|вперед|\bnext\b|suivant|avanti|weiter|nächst/i, function(){go(1);}],
+    [/назад|попередн|\bback\b|previous|retour|précédent|indietro|zurück/i, function(){go(-1);}],
+    [/повтор|ще раз|repeat|again|répète|encore|ripeti|wiederhol|nochmal/i, function(){say(li[i]);}],
+    [/таймер|timer|minuteur|start|старт|запусти|avvia/i, function(){ if(!tid) timer(); }],
+    [/пауза|стоп|зупини|pause|stop|pausa|arrêt|halt/i, function(){ if(tid) timer(); speechSynthesis&&speechSynthesis.cancel(); }],
+    [/закри|вийти|вихід|close|exit|fermer|chiudi|schließ|beenden/i, function(){close();}]
+  ];
+  function micState(on){listening=on; $('cmMic').setAttribute('aria-pressed',on); $('cmMic').classList.toggle('on',on);
+    $('cmVHint').textContent = on ? T('Скажіть: «далі», «назад», «повтори», «таймер», «пауза», «закрий»') : '';}
+  if(!SR){ $('cmMic').hidden=true; }
+  $('cmMic').onclick=function(){
+    if(listening){ micState(false); try{rec.stop();}catch(e){} return; }
+    rec=new SR(); rec.lang=LANG; rec.continuous=true; rec.interimResults=false;
+    rec.onresult=function(e){ var t=e.results[e.results.length-1][0].transcript.toLowerCase();
+      for(var k=0;k<CMD.length;k++){ if(CMD[k][0].test(t)){ CMD[k][1](); break; } } };
+    rec.onerror=function(e){ if(e.error==='not-allowed'||e.error==='service-not-allowed'){ micState(false); $('cmVHint').textContent=T('Дозвольте мікрофон у браузері, щоб керувати голосом.'); } };
+    rec.onend=function(){ if(listening&&!box.hidden){ try{rec.start();}catch(e){} } };
+    try{ rec.start(); micState(true); }catch(e){ micState(false); }
+  };
+  if(!('speechSynthesis' in window)) $('cmRead').hidden=true;
+  $('cmRead').onclick=function(){ reading=!reading; $('cmRead').setAttribute('aria-pressed',reading); $('cmRead').classList.toggle('on',reading);
+    if(reading) say(li[i]); else speechSynthesis.cancel(); };
+  function close(){box.hidden=true; document.body.classList.remove('cm-on'); stopT(); if(listening){micState(false); try{rec.stop();}catch(e){}}
+    if('speechSynthesis' in window) speechSynthesis.cancel(); if(lock){lock.release().catch(function(){}); lock=null;}}
   open.onclick=function(){i=0; box.hidden=false; document.body.classList.add('cm-on'); show();
     if(navigator.wakeLock) navigator.wakeLock.request('screen').then(function(l){lock=l;}).catch(function(){});};
+  document.addEventListener('visibilitychange',function(){ if(!box.hidden&&document.visibilityState==='visible'&&navigator.wakeLock&&!lock)
+    navigator.wakeLock.request('screen').then(function(l){lock=l;}).catch(function(){}); });
   $('cmClose').onclick=close; $('cmPrev').onclick=function(){go(-1);}; $('cmNext').onclick=function(){go(1);};
   document.addEventListener('keydown',function(e){if(box.hidden) return;
     if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();go(1);} else if(e.key==='ArrowLeft') go(-1); else if(e.key==='Escape') close();});

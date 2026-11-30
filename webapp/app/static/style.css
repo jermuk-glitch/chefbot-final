@@ -716,3 +716,139 @@ body.cm-on { overflow: hidden; }
 .cm-nav .btn:disabled { opacity: .35; }
 .cm-hint { text-align: center; margin: 14px 0 0; }
 @media (max-width: 600px) { .cm-nav .btn { flex: 1; min-width: 0; } .cm-hint { display: none; } }
+
+/* ══ Навігація: 5 розділів; решта — у «Кабінеті» ══════════════════════════ */
+.cabnav { background: var(--bg2); border-bottom: 1px solid var(--line); }
+.cabnav > div { max-width: 1440px; margin: 0 auto; padding: 8px 24px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.cabnav > div::-webkit-scrollbar { display: none; }
+.cabnav a { flex: none; padding: 6px 13px; border-radius: 999px; color: var(--muted); text-decoration: none; font-size: .88rem; white-space: nowrap; }
+.cabnav a:hover { color: var(--ink); }
+.cabnav a.on { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.cab-out { margin-top: 12px; }
+.myrate { color: var(--gold-ink); }
+.btabs { display: none; }
+.mtabs a { -webkit-tap-highlight-color: transparent; }
+
+/* ══ Телефон (≤ 900px): нижня панель розділів, головна — чат першим ═══════ */
+@media (max-width: 900px) {
+  .topbar .navtoggle, .topbar #mainnav, .topbar.open #mainnav { display: none !important; }
+  .topbar .navtoggle ~ .topright, .topbar .topright { display: flex !important; width: auto !important; order: 0 !important; margin-left: auto !important; padding: 0 !important; gap: 8px; }
+  .topbar .topright .who, .topbar .topright > .link { display: none; }
+  .btabs { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    background: rgba(18, 16, 14, .97); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-top: 1px solid #3A332A;
+    padding: 6px 4px max(6px, env(safe-area-inset-bottom)); }
+  .btabs a { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 0 3px; border-radius: 12px;
+    color: #BDB2A1; text-decoration: none; font-size: .7rem; letter-spacing: .01em; -webkit-tap-highlight-color: transparent; }
+  .btabs a span { font-size: 1.15rem; line-height: 1; color: #C9A84C; height: 1.2rem; }
+  .btabs a.on { color: #F4EDE1; background: #2A241D; }
+  body:has(.btabs) { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  body.cm-on .btabs { display: none; }
+  .cabnav > div { padding: 8px 14px; }
+  /* головна: компактний вступ, перемикач розділів угорі, чат першим */
+  .chathero { min-height: 0 !important; padding: 22px 18px 74px !important; }
+  .chathero h1 { font-size: clamp(2.3rem, 11vw, 3.2rem); }
+  .chathero .ch-text p.ch-lead { display: none; }
+  .mtabs { display: grid !important; grid-template-columns: repeat(4, 1fr); position: sticky !important; top: 0; bottom: auto !important;
+    z-index: 25; margin: -58px 14px 12px; padding: 5px !important; border: 1px solid var(--line) !important; border-radius: 16px;
+    background: var(--card) !important; box-shadow: 0 10px 24px -14px rgba(0,0,0,.35); }
+  .mtabs a { color: var(--muted) !important; font-size: .74rem !important; padding: 6px 0 !important; }
+  .mtabs a span { color: var(--gold) !important; }
+  .mtabs a.on { background: var(--gold-soft) !important; color: var(--ink) !important; }
+  body:has(.mtabs) { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  .home3 { margin-top: 0 !important; }
+  .home3 .h-center { order: -1; }
+  .home3 .h-list { order: 1; }
+  .home3 .h-right { order: 2; }
+  .home3 > [id], .home3 .h-center > [id] { scroll-margin-top: 74px; }
+}
+/* ══ Планшет (700–900px): список і чат поруч ════════════════════════════ */
+@media (min-width: 700px) and (max-width: 900px) {
+  .home3 { grid-template-columns: 260px minmax(0, 1fr) !important; align-items: start; }
+  .home3 .h-center { order: 0; } .home3 .h-list { order: 0; }
+  .home3 .h-list { position: sticky; top: 70px; max-height: calc(100vh - 160px); overflow-y: auto; }
+  .home3 .h-right { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
+  .mtabs { grid-template-columns: repeat(4, 1fr); max-width: 560px; margin-inline: auto; }
+}
+
+/* ══ Нотатки й оцінка ═════════════════════════════════════════════════════ */
+.notes { margin-top: 20px; scroll-margin-top: 80px; }
+.notes-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.note-form { display: grid; gap: 12px; }
+.note-form textarea { width: 100%; }
+.stars { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 2px; border: 0; padding: 0; margin: 0; }
+.stars input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.stars label { font-size: 1.9rem; line-height: 1; color: var(--line); cursor: pointer; padding: 0 2px; transition: color .15s, transform .15s; }
+.stars label:hover, .stars label:hover ~ label, .stars input:checked ~ label { color: var(--gold); }
+.stars input:focus-visible + label { outline: 2px solid var(--gold); border-radius: 6px; }
+.stars .st-x { order: -1; font-size: .78rem; color: var(--muted); margin-left: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.stars .st-clear:checked + .st-x { display: none; }
+.stars .st-x:hover { color: var(--ink); }
+.note-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* ══ Поділитися ═══════════════════════════════════════════════════════════ */
+.sharebox { position: fixed; inset: 0; z-index: 80; background: rgba(12, 10, 8, .62); display: grid; place-items: center; padding: 16px; }
+.sharebox[hidden] { display: none; }
+.sb-card { position: relative; width: min(460px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; }
+.sb-x { position: absolute; top: 12px; right: 12px; }
+.sb-img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 14px; background: var(--bg2); margin: 6px 0 14px; }
+.sb-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.sb-actions > :first-child { grid-column: 1 / -1; }
+.sb-actions .btn { text-align: center; justify-content: center; }
+
+/* ══ Режим готування: голос і нотатка ═════════════════════════════════════ */
+.cm-voice { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+.cm-vbtn { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 999px; padding: .5em 1em; font: inherit; font-size: .9rem; cursor: pointer; }
+.cm-vbtn.on { background: var(--gold-soft); border-color: var(--gold); color: var(--gold-ink); }
+.cm-vbtn#cmMic.on { animation: cmPulse 1.6s ease-in-out infinite; }
+.cm-voice .small { flex-basis: 100%; text-align: center; }
+.cm-note { margin: 16px auto 0; max-width: 900px; padding: 10px 14px; border-radius: 12px; background: var(--gold-soft); color: var(--gold-ink); font-size: .95rem; }
+.cm-note[hidden] { display: none; }
+
+/* ══ Холодильник ══════════════════════════════════════════════════════════ */
+.fridge { display: grid; gap: 14px; }
+.fr-group { border: 0; padding: 0; margin: 0; }
+.fr-group legend { font: 600 .72rem/1 var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--gold); margin-bottom: 9px; }
+.fr-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.fr-chip { position: relative; cursor: pointer; }
+.fr-chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.fr-chip span { display: inline-block; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: .9rem; transition: background .15s, border-color .15s; user-select: none; }
+.fr-chip input:checked + span { background: var(--gold-soft); border-color: var(--gold); color: var(--gold-ink); }
+.fr-chip input:checked + span::before { content: "✓ "; }
+.fr-chip input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
+.fr-extra input { width: 100%; margin-top: 6px; }
+.fr-opts { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+.fr-opts select { width: auto; margin: 0 6px; padding: 6px 10px; }
+.fr-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; position: sticky; bottom: 0; background: var(--card); padding: 10px 0 2px; }
+.fr-res { display: flex; flex-direction: column; }
+.fr-res .rcard { flex: 1; }
+.fr-miss { margin: 8px 4px 0; font-size: .88rem; color: var(--muted); }
+.fr-miss .okc { color: #2F6B4B; }
+@media (max-width: 900px) { .fr-bar { bottom: calc(66px + env(safe-area-inset-bottom)); } .fr-chip span { padding: 8px 14px; } }
+
+/* ══ Спільна родина ═══════════════════════════════════════════════════════ */
+.hh-code { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.hh-code code { font: 600 1.7rem/1 var(--sans); letter-spacing: .14em; color: var(--gold-ink); background: var(--gold-soft); padding: 12px 18px; border-radius: 12px; }
+.hh-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.hh-list li { padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.hh-input { text-transform: uppercase; letter-spacing: .12em; }
+.shared-note { background: var(--gold-soft); color: var(--gold-ink); border-radius: 12px; padding: 10px 14px; }
+@media (max-width: 700px) { .hh-start { grid-template-columns: 1fr; } }
+
+/* ══ Публічна сторінка страви ═════════════════════════════════════════════ */
+.shr { padding: 0; overflow: hidden; }
+.shr-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+.shr-body { padding: 22px 26px 28px; }
+.shr-cols { margin-top: 16px; }
+.shr-cta { margin-top: 22px; }
+@media (max-width: 700px) { .shr-body { padding: 18px; } }
+.fr-bar { background: #FFFDF9; margin: 0 -24px -24px; padding: 12px 24px; border-top: 1px solid var(--line); border-radius: 0 0 18px 18px; box-shadow: 0 -10px 18px -14px rgba(0,0,0,.25); z-index: 5; }
+:root[data-theme="dark"] .fr-bar { background: #1C1916; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fr-bar { background: #1C1916; } }
+.sb-actions .btn { font-size: .9rem; padding: .7em .9em; white-space: nowrap; }
+@media (max-width: 420px) { .sb-actions { grid-template-columns: 1fr; } }
+.cm-timer[hidden] { display: none; }
+@media (min-width: 700px) and (max-width: 900px) {
+  .home3 { grid-template-columns: 300px minmax(0, 1fr) !important; }
+  .h-list .hl-pick .pk-g > span { flex-basis: 40px; }
+  .h-list .hl-pick .pk { min-height: 0; font-size: .76rem; padding: 4px 7px; }
+}

@@ -1,0 +1,3 @@
+Cormorant Garamond (Christian Thalmann) and Inter (Rasmus Andersson) — SIL Open Font License 1.1.
+Files here are merged latin + latin-ext + cyrillic subsets from the @fontsource packages, used only to draw share cards.
+https://openfontlicense.org

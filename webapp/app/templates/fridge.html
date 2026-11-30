@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Що є в холодильнику · ChefBot{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div><p class="eyebrow">Рецепти · з того, що є вдома</p><h1>Що є в <em>холодильнику?</em></h1></div>
+  <a class="btn ghost" href="/recipes">← Усі рецепти</a>
+</div>
+<form method="get" action="/fridge" class="card fridge" id="fridgeForm">
+  <p class="muted small">Позначте продукти, які є вдома, — ChefBot покаже страви, де бракує найменше. Алергії й дієти родини враховано.</p>
+  {% for g, items in groups.items() %}
+  <fieldset class="fr-group"><legend>{{ g }}</legend>
+    <div class="fr-chips">{% for it in items %}<label class="fr-chip"><input type="checkbox" name="have" value="{{ it }}" {{ 'checked' if it in have }}><span>{{ it }}</span></label>{% endfor %}</div>
+  </fieldset>
+  {% endfor %}
+  <label class="fr-extra">Ще щось (через кому)<input name="extra" value="{{ extra }}" data-notr placeholder="наприклад: кус-кус, рікота"></label>
+  <div class="fr-opts">
+    <label class="check"><input type="checkbox" name="staples" value="1" {{ 'checked' if staples }}> Сіль, олія, цукор і спеції є завжди</label>
+    <label class="check">Може бракувати не більше
+      <select name="miss">{% for n in [0, 1, 2, 3, 5] %}<option value="{{ n }}" {{ 'selected' if n == miss }}>{{ n }}</option>{% endfor %}</select> продуктів</label>
+  </div>
+  <div class="fr-bar"><button class="btn">Знайти страви</button><span class="muted small" id="frCount">{% if have %}Обрано: {{ have|length }}{% endif %}</span>
+    {% if have %}<a class="link small" href="/fridge">очистити</a>{% endif %}</div>
+</form>
+{% if have %}
+  {% if results %}
+  <p class="eyebrow" style="margin-top:26px">Можна приготувати · {{ results|length }}</p>
+  <div class="grid">
+    {% for x in results %}{% set r = x.r %}
+    <div class="fr-res">
+      {% include "_card.html" %}
+      <p class="fr-miss">{% if x.missing %}<b>Бракує:</b> {{ x.missing|join(', ') }}{% else %}<b class="okc">✓ Усе є</b>{% endif %}</p>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted" style="margin-top:22px">Страв, де бракує не більше {{ miss }} продуктів, немає. Додайте ще продукти або дозвольте більше відсутніх.</p>
+  {% endif %}
+{% endif %}
+<script>
+(function(){var f=document.getElementById('fridgeForm'), c=document.getElementById('frCount');
+  f.addEventListener('change',function(){var n=f.querySelectorAll('input[name=have]:checked').length; c.textContent=n?T('Обрано: {0}', n):'';});})();
+</script>
+{% endblock %}

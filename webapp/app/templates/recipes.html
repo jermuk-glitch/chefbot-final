@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pagehead">
   <div><p class="eyebrow">Рецептурник · {{ total }} страв</p><h1>Страви <em>з історією</em></h1></div>
-  <a class="btn gold" href="/my-recipes/new">+ Додати свій рецепт</a>
+  <div class="actions"><a class="btn ghost" href="/fridge">❄ Що є в холодильнику</a><a class="btn gold" href="/my-recipes/new">+ Додати свій рецепт</a></div>
 </div>
 <form class="filters" method="get" action="/recipes">
   <input type="search" name="q" value="{{ q }}" placeholder="Пошук: сирники, лосось…">

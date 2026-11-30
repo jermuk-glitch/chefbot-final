@@ -1,8 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Мій кабінет · ChefBot{% endblock %}
 {% block content %}
-<div class="pagehead"><div><p class="eyebrow">Мій кабінет</p><h1>Родина <em>за столом</em></h1></div>
-  <div class="subnav"><a class="pill" href="/cabinet">Профіль</a><a class="pill on" href="/family">Родина</a><a class="pill" href="/favorites">♥ Улюблені</a><a class="pill" href="/recipes?cat=Мої рецепти">Мої рецепти</a><a class="pill" href="/settings">Ключ Gemini</a></div></div>
+<div class="pagehead"><div><p class="eyebrow">Мій кабінет</p><h1>Родина <em>за столом</em></h1></div></div>
 {% if saved %}<p class="ok">Збережено.</p>{% endif %}
 <div class="grid2">
   <section class="card">

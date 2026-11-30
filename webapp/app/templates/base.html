@@ -17,6 +17,7 @@
 <meta name="apple-mobile-web-app-title" content="ChefBot">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🍽%3C/text%3E%3C/svg%3E">
+{% block head %}{% endblock %}
 </head>
 <body>
 <header class="topbar">
@@ -25,15 +26,12 @@
   <button type="button" class="navtoggle" id="navtoggle" aria-label="Меню" aria-expanded="false" aria-controls="mainnav"><span></span><span></span><span></span></button>
   {% set path = request.url.path %}
   <nav id="mainnav">
-    <a href="/chat" class="{{ 'active' if path == '/chat' }}">Чат</a>
-    <a href="/recipes" class="{{ 'active' if path.startswith('/recipes') or path.startswith('/my-recipes') }}">Рецептурник</a>
+    {% set cab = ('/cabinet', '/family', '/household', '/favorites', '/guide', '/settings', '/help', '/prices') %}
+    <a href="/chat" class="{{ 'active' if path == '/chat' }}">Головна</a>
+    <a href="/recipes" class="{{ 'active' if path.startswith('/recipes') or path.startswith('/my-recipes') or path == '/fridge' }}">Рецепти</a>
     <a href="/menu" class="{{ 'active' if path == '/menu' }}">Меню</a>
-    <a href="/favorites" class="{{ 'active' if path == '/favorites' }}">♥ Улюблені</a>
-    <a href="/cabinet" class="{{ 'active' if path in ('/cabinet', '/family') }}">Мій кабінет</a>
     <a href="/shopping" class="{{ 'active' if path == '/shopping' }}">Покупки</a>
-    <a href="/guide" class="{{ 'active' if path == '/guide' }}">Довідник</a>
-    <a href="/settings" class="{{ 'active' if path == '/settings' }}">Налаштування</a>
-    <a href="/help" class="{{ 'active' if path == '/help' }}">Як користуватися</a>
+    <a href="/cabinet" class="{{ 'active' if path in cab }}">Кабінет</a>
   </nav>
   <form method="post" action="/logout" class="topright">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -46,6 +44,18 @@
   <div class="topright"><details class="langsw"><summary aria-label="Мова · Language">{{ lang_short[lang] }}</summary><div>{% for k, name in langs.items() %}<a href="/lang/{{ k }}?next={{ (request.url.path ~ ('?' ~ request.url.query if request.url.query else ''))|urlencode }}" lang="{{ k }}" class="{{ 'on' if k == lang }}" data-notr>{{ name }}</a>{% endfor %}</div></details><button type="button" class="themebtn" id="themebtn">◐ Тема</button></div>
   {% endif %}
 </header>
+{% if user and request.url.path in ('/cabinet', '/family', '/household', '/favorites', '/guide', '/settings', '/help', '/prices') %}{% set path = request.url.path %}
+<nav class="cabnav" aria-label="Кабінет"><div>
+  <a href="/cabinet" class="{{ 'on' if path == '/cabinet' }}">Профіль</a>
+  <a href="/family" class="{{ 'on' if path == '/family' }}">Родина й алергії</a>
+  <a href="/household" class="{{ 'on' if path == '/household' }}">Спільна родина</a>
+  <a href="/favorites" class="{{ 'on' if path == '/favorites' }}">♥ Улюблені</a>
+  <a href="/prices" class="{{ 'on' if path == '/prices' }}">Ціни поруч</a>
+  <a href="/guide" class="{{ 'on' if path == '/guide' }}">Довідник</a>
+  <a href="/settings" class="{{ 'on' if path == '/settings' }}">Налаштування</a>
+  <a href="/help" class="{{ 'on' if path == '/help' }}">Як користуватися</a>
+</div></nav>
+{% endif %}
 <main class="{% block mainclass %}page{% endblock %}">
 {% block content %}{% endblock %}
 </main>
@@ -55,6 +65,14 @@ var nt=document.getElementById('navtoggle');if(nt)nt.addEventListener('click',fu
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}
 document.getElementById('themebtn').addEventListener('click',function(){var r=document.documentElement;var n=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=n;try{localStorage.setItem('chefbot-theme',n)}catch(e){}{% if user %}fetch('/prefs',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':{{ csrf|tojson }}},body:JSON.stringify({theme:n})}).catch(function(){});{% endif %}});
 </script>
+{% if user %}{% set path = request.url.path %}
+<nav class="btabs" aria-label="Розділи">
+  <a href="/chat" class="{{ 'on' if path == '/chat' }}"><span aria-hidden="true">⌂</span>Головна</a>
+  <a href="/recipes" class="{{ 'on' if path.startswith('/recipes') or path.startswith('/my-recipes') or path == '/fridge' }}"><span aria-hidden="true">☰</span>Рецепти</a>
+  <a href="/menu" class="{{ 'on' if path == '/menu' }}"><span aria-hidden="true">▦</span>Меню</a>
+  <a href="/shopping" class="{{ 'on' if path == '/shopping' }}"><span aria-hidden="true">🛒</span>Покупки</a>
+  <a href="/cabinet" class="{{ 'on' if path in ('/cabinet', '/family', '/household', '/favorites', '/guide', '/settings', '/help', '/prices') }}"><span aria-hidden="true">◎</span>Кабінет</a>
+</nav>{% endif %}
 {% if user %}<script src="/js/{{ lang }}/quick.js?v={{ v }}" defer></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>

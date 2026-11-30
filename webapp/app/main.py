@@ -23,8 +23,9 @@ from sqlalchemy import delete, func, select
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import agent as cb_agent
-from . import i18n, importer, prices, kitchen
-from .db import (USER_TABLES, ChatMessage, Favorite, FamilyMember, OwnRecipe, SessionLocal, ShoppingItem, User,
+from . import i18n, importer, prices, kitchen, share
+from .db import (USER_TABLES, ChatMessage, Favorite, FamilyMember, Household, HouseholdMember, OwnRecipe, RecipeNote,
+                 SessionLocal, ShoppingItem, User, household_of, note_of, notes_of, shop_users,
                  family_of, favorites_of, get_or_create_profile, init_db, menu_of, own_recipes_of, prefs_of, profile_of, save_menu,
                  update_prefs,
                  shopping_of, split_list)
@@ -85,7 +86,7 @@ async def lifespan(_app):
 SESSION_DAYS = 180
 SHORT_SESSION = 12 * 3600
 # Сторінки, на які повертаємо людину після повторного входу.
-RESUME_PATHS = ("/chat", "/recipes", "/my-recipes", "/menu", "/favorites", "/cabinet", "/family", "/shopping",
+RESUME_PATHS = ("/fridge", "/household", "/chat", "/recipes", "/my-recipes", "/menu", "/favorites", "/cabinet", "/family", "/shopping",
                 "/guide", "/settings", "/help", "/prices")
 
 app = FastAPI(title="ChefBot", docs_url=None, redoc_url=None, lifespan=lifespan)
@@ -274,8 +275,8 @@ def user_pool(user_id: int) -> tuple[list[dict], list[dict], set[str], dict]:
                 profile_of(s, user_id))
 
 
-def card(r: dict, family: list[dict], favs: set[str], profile: dict | None = None) -> dict:
-    return {**r, "conflicts": kitchen.conflicts(r, family, profile), "fav": r["key"] in favs,
+def card(r: dict, family: list[dict], favs: set[str], profile: dict | None = None, notes: dict | None = None) -> dict:
+    return {**r, "my_rating": ((notes or {}).get(r["key"]) or {}).get("rating"), "conflicts": kitchen.conflicts(r, family, profile), "fav": r["key"] in favs,
             "allergens": kitchen.recipe_allergens(r), "diets_ok": kitchen.fits_diets(r)}
 
 
@@ -499,7 +500,9 @@ def recipes_page(request: Request, user: User = Depends(require_user), q: str = 
         items = [r for r in items if r["key"] in favs]
     if diet in kitchen.DIETS:
         items = [r for r in items if not kitchen.diet_violations(r, [diet])]
-    cards = [card(r, family, favs, profile) for r in items]
+    with SessionLocal() as s_:
+        notes = notes_of(s_, user.id)
+    cards = [card(r, family, favs, profile, notes) for r in items]
     if safe:
         cards = [c for c in cards if not c["conflicts"]]
     return render(request, "recipes.html", cards=cards, q=q, cat=cat, col=col, safe=safe, fav=fav, diet=diet,
@@ -517,8 +520,11 @@ def recipe_page(request: Request, key: str, user: User = Depends(require_user), 
     n = max(1, min(servings or kitchen.base_servings(r), 40))
     data = kitchen.scaled(r, n)
     subs = {a[0]: kitchen.ingredient_subs(a[0]) for a in (data.get("amounts") or [])}
+    with SessionLocal() as s:
+        n = note_of(s, user.id, r["key"])
     return render(request, "recipe.html", r=card(r, family, favs, profile), data=data, nut=kitchen.nutrition(r), subs=subs, table=kitchen.table_style(r),
-                  drinks=kitchen.drinks_for(r), added=added, family=family)
+                  drinks=kitchen.drinks_for(r), added=added, family=family, note=n.as_dict() if n else None,
+                  shareable=not r.get("own"))
 
 
 @app.post("/recipes/{key}/favorite")
@@ -664,7 +670,9 @@ async def cabinet_save(request: Request, user: User = Depends(require_user)):
 @app.get("/favorites", response_class=HTMLResponse)
 def favorites_page(request: Request, user: User = Depends(require_user)):
     pool, family, favs, profile = user_pool(user.id)
-    cards = [card(r, family, favs, profile) for r in pool if r["key"] in favs]
+    with SessionLocal() as s_:
+        notes = notes_of(s_, user.id)
+    cards = [card(r, family, favs, profile, notes) for r in pool if r["key"] in favs]
     return render(request, "favorites.html", cards=cards, back="/favorites")
 
 
@@ -848,7 +856,7 @@ def prices_check(request: Request, lat: str = Form(""), lng: str = Form(""), cit
 def shopping_page(request: Request, user: User = Depends(require_user)):
     with SessionLocal() as s:
         items = shopping_of(s, user.id)
-    return render(request, "shopping.html", items=items)
+    return render(request, "shopping.html", items=items, shared=household_view(user.id))
 
 
 @app.post("/shopping/add")
@@ -865,7 +873,7 @@ def shopping_add(request: Request, name: str = Form(...), qty: str = Form(""), c
 def shopping_toggle(request: Request, iid: int, csrf: str = Form(None), user: User = Depends(require_user)):
     check_csrf(request, csrf)
     with SessionLocal.begin() as s:
-        it = s.scalar(select(ShoppingItem).where(ShoppingItem.id == iid, ShoppingItem.user_id == user.id))
+        it = s.scalar(select(ShoppingItem).where(ShoppingItem.id == iid, ShoppingItem.user_id.in_(shop_users(s, user.id))))
         if it:
             it.done = not it.done
     return redirect("/shopping")
@@ -875,7 +883,7 @@ def shopping_toggle(request: Request, iid: int, csrf: str = Form(None), user: Us
 def shopping_clear(request: Request, what: str = Form("done"), csrf: str = Form(None), user: User = Depends(require_user)):
     check_csrf(request, csrf)
     with SessionLocal.begin() as s:
-        q = delete(ShoppingItem).where(ShoppingItem.user_id == user.id)
+        q = delete(ShoppingItem).where(ShoppingItem.user_id.in_(shop_users(s, user.id)))
         if what == "done":
             q = q.where(ShoppingItem.done.is_(True))
         s.execute(q)
@@ -902,6 +910,232 @@ def recipe_view(r: dict, family: list[dict] | None = None, profile: dict | None 
         v["fav"] = r["key"] in (favs or set())
         v["own"] = r["key"] not in kitchen.RECIPE_KEYS
     return v
+
+
+# ── Нотатки й оцінка до страви ───────────────────────────────────────────────
+@app.post("/recipes/{key}/note")
+async def recipe_note(request: Request, key: str, user: User = Depends(require_user)):
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    if not any(r["key"] == key for r in user_pool(user.id)[0]):
+        raise HTTPException(status_code=404)
+    with SessionLocal.begin() as s:
+        n = note_of(s, user.id, key)
+        if n is None:
+            n = RecipeNote(user_id=user.id, recipe_key=key[:16], cooked=0)
+            s.add(n)
+        if form.get("action") == "cooked":
+            n.cooked = (n.cooked or 0) + 1
+        else:
+            try:
+                rating = int(form.get("rating") or 0)
+            except ValueError:
+                rating = 0
+            n.rating = rating if 1 <= rating <= 5 else None
+            n.note = (form.get("note") or "").strip()[:1000] or None
+        if not n.rating and not n.note and not n.cooked:
+            s.delete(n)
+            data = None
+        else:
+            s.flush()
+            data = n.as_dict()
+    if wants_json(request):
+        return jresp(request, {"ok": True, "note": data})
+    return redirect(f"/recipes/{key}#notes")
+
+
+# ── «Що є в холодильнику»: продукти кнопками → страви, де бракує найменше ────
+FRIDGE = {
+    "Овочі й зелень": ["картопля", "цибуля", "морква", "часник", "помідори", "огірок", "капуста", "буряк", "кабачок",
+                       "баклажан", "перець солодкий", "броколі", "цвітна капуста", "гарбуз", "шпинат", "гриби", "кріп",
+                       "петрушка", "зелена цибуля", "авокадо", "селера", "щавель"],
+    "М'ясо й риба": ["курка", "куряче філе", "яловичина", "свинина", "фарш", "баранина", "індичка", "куряча печінка",
+                     "лосось", "форель", "тріска", "тунець", "скумбрія", "креветки", "ковбаса", "сосиски", "сало"],
+    "Молочне й яйця": ["яйця", "молоко", "вершки", "сметана", "кефір", "йогурт", "вершкове масло", "сир",
+                       "кисломолочний сир", "твердий сир", "моцарела", "фета", "пармезан"],
+    "Крупи, борошно, бобові": ["рис", "гречка", "макарони", "борошно", "вівсяні пластівці", "булгур", "пшоно",
+                               "манна крупа", "квасоля", "нут", "сочевиця", "горох", "хліб", "листкове тісто", "локшина"],
+    "Фрукти й ягоди": ["яблука", "банан", "лимон", "апельсин", "груша", "вишня", "полуниця", "манго", "гранат",
+                       "родзинки", "чорнослив"],
+    "Інше": ["мед", "горіхи", "волоські горіхи", "шоколад", "какао", "томатна паста", "соєвий соус", "гірчиця",
+             "майонез", "оливки", "зелений горошок", "кукурудза", "дріжджі"],
+}
+STAPLES = ["сіль", "перець", "олія", "оливкова олія", "вода", "цукор", "сода", "розпушувач", "ваніль", "кориця",
+           "паприка", "крохмаль", "лавровий лист", "спеції", "зелень", "приправ"]
+
+
+STAPLE_SET = {kitchen._nz(x) for x in STAPLES}
+
+
+def _has(have: list[str], ingredient: str) -> bool:
+    ing = kitchen._nz(ingredient)
+    return any(kitchen.stem(kitchen._norm(h)) in ing for h in have)
+
+
+def fridge_match(have: list[str], pool: list[dict], family: list[dict], profile: dict, staples: bool, max_missing: int):
+    rows = []
+    for r in pool:
+        ings = [i for i in (r.get("ingredients") or []) if not (staples and kitchen._nz(i) in STAPLE_SET)]
+        if not ings:
+            continue
+        got = [i for i in ings if _has(have, i)]
+        if not got:
+            continue
+        missing = [i for i in ings if i not in got]
+        if len(missing) > max_missing:
+            continue
+        rows.append((len(missing), -len(got), r, got, missing))
+    rows.sort(key=lambda x: (x[0], x[1], x[2]["name"]))
+    return rows
+
+
+@app.get("/fridge", response_class=HTMLResponse)
+def fridge_page(request: Request, user: User = Depends(require_user)):
+    q = request.query_params
+    have = [h for h in q.getlist("have") if h][:60] + [x.strip() for x in (q.get("extra") or "").split(",") if x.strip()][:10]
+    staples = q.get("staples", "1" if not q else "") == "1"
+    try:
+        max_missing = max(0, min(int(q.get("miss") or 2), 5))
+    except ValueError:
+        max_missing = 2
+    pool, family, favs, profile = user_pool(user.id)
+    results = []
+    if have:
+        for nmiss, _, r, got, missing in fridge_match(have, pool, family, profile, staples, max_missing)[:36]:
+            results.append({"r": card(r, family, favs, profile), "got": got, "missing": missing})
+    return render(request, "fridge.html", groups=FRIDGE, have=have, staples=staples, miss=max_missing,
+                  results=results, extra=q.get("extra") or "", back=str(request.url.path) + ("?" + request.url.query if request.url.query else ""))
+
+
+# ── Спільна родина: кілька кабінетів, один список покупок ────────────────────
+HOUSEHOLD_MAX = 8
+
+
+def _new_code() -> str:
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    raw = "".join(secrets.choice(alphabet) for _ in range(8))
+    return raw[:4] + "-" + raw[4:]
+
+
+def leave_household(s, user_id: int) -> None:
+    m = s.get(HouseholdMember, user_id)
+    if not m:
+        return
+    hid = m.household_id
+    s.delete(m)
+    s.flush()
+    rest = s.scalars(select(HouseholdMember).where(HouseholdMember.household_id == hid).order_by(HouseholdMember.joined_at)).all()
+    h = s.get(Household, hid)
+    if not rest:
+        if h:
+            s.delete(h)
+    elif h and h.owner_id == user_id:
+        h.owner_id = rest[0].user_id          # власник пішов — керує той, хто приєднався першим
+
+
+def household_view(user_id: int) -> dict | None:
+    with SessionLocal() as s:
+        h = household_of(s, user_id)
+        if not h:
+            return None
+        ms = s.scalars(select(HouseholdMember).where(HouseholdMember.household_id == h.id).order_by(HouseholdMember.joined_at)).all()
+        members = []
+        for m in ms:
+            u = s.get(User, m.user_id)
+            p = profile_of(s, m.user_id)
+            members.append({"name": p.get("name") or (u.username if u else "—"), "login": u.username if u else "",
+                            "me": m.user_id == user_id, "owner": m.user_id == h.owner_id})
+        return {"name": h.name, "code": h.code, "members": members, "owner": h.owner_id == user_id}
+
+
+@app.get("/household", response_class=HTMLResponse)
+def household_page(request: Request, user: User = Depends(require_user), code: str = "", error: str = "", ok: str = ""):
+    return render(request, "household.html", h=household_view(user.id), code=code[:12], error=error[:200], ok=ok[:200],
+                  max_members=HOUSEHOLD_MAX)
+
+
+@app.post("/household/create")
+def household_create(request: Request, name: str = Form(""), csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    with SessionLocal.begin() as s:
+        if s.get(HouseholdMember, user.id):
+            return redirect("/household")
+        code = _new_code()
+        while s.scalar(select(Household.id).where(Household.code == code)):
+            code = _new_code()
+        h = Household(code=code, name=(name.strip() or "Наша родина")[:60], owner_id=user.id)
+        s.add(h)
+        s.flush()
+        s.add(HouseholdMember(user_id=user.id, household_id=h.id))
+    return redirect("/household?ok=" + quote("Спільну родину створено. Надішліть код рідним."))
+
+
+@app.post("/household/join")
+def household_join(request: Request, code: str = Form(""), csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    code = re.sub(r"[^A-Z0-9]", "", code.upper())
+    code = code[:4] + "-" + code[4:8] if len(code) == 8 else code
+    with SessionLocal.begin() as s:
+        if s.get(HouseholdMember, user.id):
+            return redirect("/household?error=" + quote("Ви вже в спільній родині. Щоб приєднатися до іншої, спершу вийдіть."))
+        h = s.scalar(select(Household).where(Household.code == code))
+        if not h:
+            return redirect("/household?error=" + quote("Код не знайдено. Перевірте його в того, хто запросив."))
+        count = s.scalar(select(func.count()).select_from(HouseholdMember).where(HouseholdMember.household_id == h.id))
+        if count >= HOUSEHOLD_MAX:
+            return redirect("/household?error=" + quote(f"У спільній родині вже {HOUSEHOLD_MAX} кабінетів — це максимум."))
+        s.add(HouseholdMember(user_id=user.id, household_id=h.id))
+    return redirect("/household?ok=" + quote("Ви приєдналися. Список покупок тепер спільний."))
+
+
+@app.post("/household/leave")
+def household_leave(request: Request, csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    with SessionLocal.begin() as s:
+        leave_household(s, user.id)
+    return redirect("/household?ok=" + quote("Ви вийшли зі спільної родини. Ваші покупки лишилися у вас."))
+
+
+@app.post("/household/code")
+def household_new_code(request: Request, csrf: str = Form(None), user: User = Depends(require_user)):
+    check_csrf(request, csrf)
+    with SessionLocal.begin() as s:
+        h = household_of(s, user.id)
+        if h and h.owner_id == user.id:
+            h.code = _new_code()
+    return redirect("/household?ok=" + quote("Новий код готовий; старий більше не працює."))
+
+
+# ── Поділитися: публічна сторінка страви з прев'ю для Telegram/Facebook і картка для Instagram ──
+def public_base(request: Request) -> str:
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    return f"{proto}://{request.headers.get('host') or request.url.netloc}"
+
+
+def _public_recipe(key: str) -> dict:
+    r = next((x for x in kitchen.RECIPES if x["key"] == key), None)   # лише страви бази: власні рецепти приватні
+    if not r:
+        raise HTTPException(status_code=404, detail="Рецепт не знайдено")
+    return r
+
+
+@app.get("/r/{key}.png", include_in_schema=False)
+def share_card(request: Request, key: str, fmt: str = "post", lang: str = ""):
+    r = _public_recipe(key)
+    lg = i18n.pick(lang or get_lang(request))
+    tr = lambda t: i18n.tr(t, lg)
+    meta = " · ".join([tr(r.get("category", "")), tr(r.get("time", "")), tr(f"{kitchen.base_servings(r)} порц.")])
+    png = share.card_png(tr(r["name"]), r.get("img"), meta, tr("щоденна розкіш домашньої кухні"), fmt if fmt in share.SIZES else "post")
+    return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/r/{key}", response_class=HTMLResponse)
+def share_page(request: Request, key: str):
+    r = _public_recipe(key)
+    lang = get_lang(request)
+    base = public_base(request)
+    return render(request, "share.html", r=r, data=kitchen.scaled(r, None), nut=kitchen.nutrition(r),
+                  og_image=f"{base}/r/{key}.png?fmt=og&lang={lang}", og_url=f"{base}/r/{key}")
 
 
 # ── Інструкція (доступна й без входу) ───────────────────────────────────────
@@ -971,6 +1205,7 @@ def account_delete(request: Request, password: str = Form(...), csrf: str = Form
     if not verify_password(password, user.password_hash):
         return redirect("/settings?error=Невірний пароль: акаунт не видалено")
     with SessionLocal.begin() as s:
+        leave_household(s, user.id)
         for model in USER_TABLES:
             s.execute(delete(model).where(model.user_id == user.id))
         s.execute(delete(User).where(User.id == user.id))

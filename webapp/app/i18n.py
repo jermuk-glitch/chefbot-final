@@ -186,9 +186,16 @@ def tr_html(html: str, lang: str) -> str:
         return html
     out = []
     parts = TAG.split(html)
+    keep_next = False          # <… data-notr>текст</…> — користувацький текст (нотатка, поле) не перекладаємо
     for idx, part in enumerate(parts):
         if not part:
             continue
+        if keep_next and not part.startswith("<"):
+            out.append(part)
+            keep_next = False
+            continue
+        if part.startswith("<"):
+            keep_next = not part.startswith("</") and "data-notr" in part
         if re.match(r"<option\b", part, re.I) and not re.search(r"\svalue=", part, re.I):
             # без value браузер надсилає текст опції — фіксуємо оригінал, щоб сервер отримав українське значення
             import html as H

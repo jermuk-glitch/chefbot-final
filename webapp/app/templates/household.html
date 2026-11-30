@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Спільна родина · ChefBot{% endblock %}
+{% block mainclass %}page narrow{% endblock %}
+{% block content %}
+<p class="eyebrow">Кабінет · спільна родина</p>
+<h1>Один список <em>на всю родину</em></h1>
+<p class="muted">Об'єднайте кабінети рідних: усі бачать і відмічають той самий список покупок. Профілі, нотатки, чат і ключ Gemini у кожного лишаються особистими.</p>
+{% if error %}<p class="alert">{{ error }}</p>{% endif %}
+{% if ok %}<p class="ok">{{ ok }}</p>{% endif %}
+{% if h %}
+<section class="card hh">
+  <h2 data-notr>{{ h.name }}</h2>
+  <p class="eyebrow" style="margin-top:6px">Код запрошення</p>
+  <div class="hh-code"><code id="hhCode">{{ h.code }}</code>
+    <button type="button" class="btn ghost" id="hhCopy">Копіювати запрошення</button></div>
+  <p class="muted small">Рідна людина створює свій кабінет і вводить цей код тут, у «Кабінет → Спільна родина». Можна й надіслати посилання — воно відкриє цю сторінку з уже вписаним кодом.</p>
+  <p class="eyebrow" style="margin-top:18px">Учасники · {{ h.members|length }} / {{ max_members }}</p>
+  <ul class="hh-list">{% for m in h.members %}<li><span data-notr>{{ m.name }}</span>{% if m.owner %} <span class="tag">керує</span>{% endif %}{% if m.me %} <span class="tag diet">це ви</span>{% endif %}</li>{% endfor %}</ul>
+  <div class="actions" style="margin-top:16px">
+    <a class="btn" href="/shopping">🛒 Спільний список покупок</a>
+    {% if h.owner %}<form method="post" action="/household/code"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost">Новий код</button></form>{% endif %}
+    <form method="post" action="/household/leave" onsubmit="return confirm(T('Вийти зі спільної родини?'))"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link small">вийти зі спільної родини</button></form>
+  </div>
+</section>
+<script>
+(function(){var b=document.getElementById('hhCopy'), code=document.getElementById('hhCode').textContent.trim();
+  var url=location.origin+'/household?code='+encodeURIComponent(code);
+  var text=T('Приєднуйся до нашої родини в ChefBot: код {0}', code)+' — '+url;
+  b.onclick=function(){ if(navigator.share){navigator.share({title:'ChefBot',text:text}).catch(function(){});return;}
+    (navigator.clipboard?navigator.clipboard.writeText(text):Promise.reject()).then(function(){b.textContent=T('Скопійовано ✓');}).catch(function(){prompt('ChefBot',text);}); };})();
+</script>
+{% else %}
+<div class="grid2 hh-start">
+  <form method="post" action="/household/create" class="card form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2>Створити</h2>
+    <p class="muted small">Ви отримаєте код, який надішлете рідним.</p>
+    <label>Назва родини<input name="name" maxlength="60" placeholder="Наша родина" data-notr></label>
+    <button class="btn">Створити спільну родину</button>
+  </form>
+  <form method="post" action="/household/join" class="card form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2>Приєднатися</h2>
+    <p class="muted small">Введіть код, який вам надіслали.</p>
+    <label>Код запрошення<input name="code" value="{{ code }}" required maxlength="12" placeholder="ABCD-1234" autocapitalize="characters" autocomplete="off" class="hh-input"></label>
+    <button class="btn">Приєднатися</button>
+  </form>
+</div>
+{% endif %}
+<p class="muted small" style="margin-top:18px">Вийти можна будь-коли: ваші продукти лишаються у вашому списку. Максимум — {{ max_members }} кабінетів.</p>
+{% endblock %}

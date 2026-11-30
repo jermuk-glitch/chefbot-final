@@ -792,3 +792,68 @@ def test_cook_mode_on_recipe_page(browser):
     browser.c.get("/lang/it?next=/recipes/r01")
     html = browser.c.get("/recipes/r01").text
     assert "Modalità cucina" in html and "T('Passaggio {0} di {1}'" in html
+
+
+# ── Холодильник, нотатки, спільна родина, «поділитися» ───────────────────────
+def test_recipe_title_is_clean(browser):
+    browser.register(uname())
+    html = browser.c.get("/recipes/r01").text
+    title = re.search(r"<title>(.*?)</title>", html, re.S).group(1)
+    assert "<" not in title and "ChefBot" in title
+
+
+def test_fridge_buttons_find_dishes(browser):
+    browser.register(uname())
+    page = browser.c.get("/fridge").text
+    assert 'name="have" value="яйця"' in page
+    html = browser.c.get("/fridge", params=[("have", "яйця"), ("have", "сир"), ("have", "помідори"), ("staples", "1"), ("miss", "1")]).text
+    assert "Омлет із сиром і помідорами" in html and "Бракує:</b> молоко" in html
+    html = browser.c.get("/fridge", params=[("have", "яйця"), ("have", "сир"), ("have", "помідори"), ("have", "молоко"),
+                                             ("staples", "1"), ("miss", "0")]).text
+    assert "Омлет із сиром і помідорами" in html and "Усе є" in html
+
+
+def test_note_and_rating_are_private_and_reach_the_chat_tool(browser):
+    from app.db import notes_of
+    name = uname()
+    browser.register(name)
+    token = re.search(r'name="csrf" value="([^"]+)"', browser.c.get("/recipes/r01").text).group(1)
+    r = browser.c.post("/recipes/r01/note", data={"csrf": token, "rating": "5", "note": "менше солі"}, headers={"Accept": "application/json"})
+    assert r.json()["note"]["rating"] == 5
+    browser.c.post("/recipes/r01/note", data={"csrf": token, "action": "cooked"}, headers={"Accept": "application/json"})
+    with SessionLocal() as s:
+        n = notes_of(s, user_id(name))["r01"]
+    assert n["note"] == "менше солі" and n["cooked"] == 1
+    assert "★ <b>5</b>" in browser.c.get("/recipes").text
+    other = Browser(); other.register(uname())
+    assert "менше солі" not in other.c.get("/recipes/r01").text
+    browser.c.get("/lang/en?next=/recipes/r01")
+    assert "менше солі" in browser.c.get("/recipes/r01").text     # нотатку людини не «перекладаємо»
+
+
+def test_household_shares_shopping_list():
+    a, b, c = Browser(), Browser(), Browser()
+    a.register(uname()); b.register(uname()); c.register(uname())
+    a.c.post("/household/create", data={"csrf": a.csrf("/household"), "name": "Наша"})
+    code = re.search(r'id="hhCode">([A-Z0-9-]+)<', a.c.get("/household").text).group(1)
+    assert b.c.post("/household/join", data={"csrf": b.csrf("/household"), "code": code.lower().replace("-", "")}).status_code in (200, 303)
+    b.c.post("/shopping/add", data={"csrf": b.csrf("/shopping"), "name": "Кавуни", "qty": "2"})
+    assert "Кавуни" in a.c.get("/shopping").text and "Кавуни" not in c.c.get("/shopping").text
+    iid = re.search(r'/shopping/(\d+)/toggle', a.c.get("/shopping").text).group(1)
+    a.c.post(f"/shopping/{iid}/toggle", data={"csrf": a.csrf("/shopping")})
+    assert 'class="done"' in b.c.get("/shopping").text
+    c.c.post(f"/shopping/{iid}/toggle", data={"csrf": c.csrf("/shopping")})      # чужий список — не чіпає
+    b.c.post("/household/leave", data={"csrf": b.csrf("/household")})
+    assert "Кавуни" not in a.c.get("/shopping").text and "Кавуни" in b.c.get("/shopping").text
+    assert "Код не знайдено" in c.c.post("/household/join", data={"csrf": c.csrf("/household"), "code": "XXXX-0000"}).text
+
+
+def test_public_share_page_and_card():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    g = TestClient(app)
+    html = g.get("/r/r01").text
+    assert 'property="og:image"' in html and "/r/r01.png?fmt=og" in html
+    png = g.get("/r/r01.png", params={"fmt": "post"})
+    assert png.headers["content-type"] == "image/png" and png.content[:4] == b"\x89PNG"
+    assert g.get("/r/u1").status_code == 404           # власні рецепти — приватні

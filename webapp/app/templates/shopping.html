@@ -3,6 +3,8 @@
 {% block mainclass %}page narrow{% endblock %}
 {% block content %}
 <p class="eyebrow">Мій кабінет</p><h1>Список <em>покупок</em></h1>
+{% if shared %}<p class="shared-note">👪 Спільний список родини «<span data-notr>{{ shared.name }}</span>» · {{ shared.members|length }} кабінети(ів). Усі бачать і відмічають ті самі покупки. <a href="/household">Керувати →</a></p>
+{% else %}<p class="muted small">Хочете один список на всю родину? <a href="/household">Об'єднайте кабінети →</a></p>{% endif %}
 <p class="pr-link"><a class="btn ghost" href="/prices">₴ Де купити дешевше — ціни й наявність у магазинах поруч</a></p>
 <section class="card">
   <form method="post" action="/shopping/add" class="inline" style="margin-bottom:12px">

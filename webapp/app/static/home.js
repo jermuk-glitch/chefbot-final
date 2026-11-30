@@ -216,7 +216,7 @@
   }));
 
   // ── нижня панель на телефоні: плавний перехід до розділу, без зміни #рецепта в адресі ──
-  document.querySelectorAll(".mtabs a").forEach((a) => a.addEventListener("click", (e) => {
+  document.querySelectorAll(".mtabs a[data-t]").forEach((a) => a.addEventListener("click", (e) => {
     e.preventDefault(); const t = $(a.dataset.t); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
     if (a.dataset.t === "m-chat") setTimeout(() => { const i = $("input"); if (i && !i.disabled) i.focus({ preventScroll: true }); }, 400);
   }));

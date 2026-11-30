@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ r.name }} · ChefBot{% endblock %}
+{% block head %}
+<meta name="description" content="{{ r.description }}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ChefBot">
+<meta property="og:title" content="{{ r.name }}">
+<meta property="og:description" content="{{ r.description }}">
+<meta property="og:url" content="{{ og_url }}">
+<meta property="og:image" content="{{ og_image }}">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+{% endblock %}
+{% block mainclass %}page narrow{% endblock %}
+{% block content %}
+<article class="card shr">
+  <img class="shr-img" src="/static/img/{{ r.img or 'cover.jpg' }}" alt="{{ r.name }}">
+  <div class="shr-body">
+    <p class="eyebrow">{{ r.category }} · ⏱ {{ r.time }} · {{ data.servings }} порц.</p>
+    <h1>{{ r.name }}</h1>
+    <p class="muted">{{ r.description }}</p>
+    {% if nut %}<p class="small muted">≈ <b>{{ nut.kcal }} ккал</b> на порцію · Б {{ nut.protein_g }} г · Ж {{ nut.fat_g }} г · В {{ nut.carbs_g }} г</p>{% endif %}
+    <div class="cols2 shr-cols">
+      <div><p class="eyebrow">Інгредієнти</p>
+        <ul class="ing">{% for a in data.amounts or [] %}<li><span>{{ a[0] }}</span><b>{{ a[1] }}</b></li>{% endfor %}</ul></div>
+      <div><p class="eyebrow">Приготування</p>
+        <ol class="steps">{% for s in data.steps %}<li>{{ s }}</li>{% endfor %}</ol></div>
+    </div>
+    <div class="shr-cta">
+      <a class="btn" href="{{ '/recipes/' ~ r.key if user else '/register?next=/recipes/' ~ r.key }}">{{ 'Відкрити в ChefBot' if user else 'Відкрити в ChefBot — порції, замінники, режим готування' }}</a>
+    </div>
+  </div>
+</article>
+{% endblock %}

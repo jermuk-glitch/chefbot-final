@@ -183,7 +183,41 @@ class UserPrefs(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 
 
-USER_TABLES = (ChatMessage, ShoppingItem, OwnRecipe, Favorite, FamilyMember, Profile, MenuPlan, UserPrefs)
+class Household(Base):
+    """Спільна родина: кілька кабінетів з одним списком покупок. Вступ — за кодом запрошення."""
+    __tablename__ = "households"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(16), unique=True, index=True)
+    name: Mapped[str] = mapped_column(EncText)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class HouseholdMember(Base):
+    __tablename__ = "household_members"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    household_id: Mapped[int] = mapped_column(ForeignKey("households.id", ondelete="CASCADE"), index=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class RecipeNote(Base):
+    """Особиста нотатка й оцінка до страви: «зменшила цукор — вийшло краще». Бачить лише автор."""
+    __tablename__ = "recipe_notes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    recipe_key: Mapped[str] = mapped_column(String(16))
+    rating: Mapped[int | None] = mapped_column(Integer, nullable=True)   # 1–5
+    note: Mapped[str | None] = mapped_column(EncText, nullable=True)
+    cooked: Mapped[int] = mapped_column(Integer, default=0)                # скільки разів готували
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+    def as_dict(self) -> dict:
+        return {"rating": self.rating, "note": self.note or "", "cooked": self.cooked or 0,
+                "updated": self.updated_at.strftime("%d.%m.%Y") if self.updated_at else ""}
+
+
+USER_TABLES = (ChatMessage, ShoppingItem, OwnRecipe, Favorite, FamilyMember, Profile, MenuPlan, UserPrefs,
+               RecipeNote, HouseholdMember)
 
 
 def profile_of(session, user_id: int) -> dict:
@@ -259,6 +293,28 @@ def favorites_of(session, user_id: int) -> set[str]:
     return set(session.scalars(select(Favorite.recipe_key).where(Favorite.user_id == user_id)).all())
 
 
+def household_of(session, user_id: int) -> Household | None:
+    m = session.get(HouseholdMember, user_id)
+    return session.get(Household, m.household_id) if m else None
+
+
+def shop_users(session, user_id: int) -> list[int]:
+    """Чий список покупок бачить людина: свій або спільний усієї родини."""
+    m = session.get(HouseholdMember, user_id)
+    if not m:
+        return [user_id]
+    return list(session.scalars(select(HouseholdMember.user_id).where(HouseholdMember.household_id == m.household_id)).all())
+
+
 def shopping_of(session, user_id: int) -> list[ShoppingItem]:
-    return list(session.scalars(select(ShoppingItem).where(ShoppingItem.user_id == user_id)
+    return list(session.scalars(select(ShoppingItem).where(ShoppingItem.user_id.in_(shop_users(session, user_id)))
                                 .order_by(ShoppingItem.done, ShoppingItem.id)).all())
+
+
+def notes_of(session, user_id: int) -> dict[str, dict]:
+    rows = session.scalars(select(RecipeNote).where(RecipeNote.user_id == user_id)).all()
+    return {n.recipe_key: n.as_dict() for n in rows}
+
+
+def note_of(session, user_id: int, key: str) -> RecipeNote | None:
+    return session.scalar(select(RecipeNote).where(RecipeNote.user_id == user_id, RecipeNote.recipe_key == key))

@@ -9,6 +9,12 @@
     <p class="ch-lead">Рецепти родинної кухні: перевірена база, точні міри й порції,<br class="br-d"> замінники для алергій родини, соуси, вино й напої, список покупок. Модель розуміє —&nbsp;код&nbsp;рахує.</p>
   </div>
 </section>
+<nav class="mtabs" aria-label="Швидкий перехід">
+  <a href="#m-chat" data-t="m-chat"><span>✦</span>Чат</a>
+  <a href="#hrec" data-t="hrec"><span>◉</span>Рецепт</a>
+  <a href="#m-list" data-t="m-list"><span>☰</span>Страви</a>
+  <a href="/fridge"><span>❄</span>Холодильник</a>
+</nav>
 <div class="home3">
   <aside class="card h-list" id="m-list" aria-label="Рецепти">
     <input id="hl-q" type="search" placeholder="Страва або продукт: лосось, сир…" aria-label="Пошук страви">
@@ -133,12 +139,6 @@
     </div>
   </details>
 </div>
-<nav class="mtabs" aria-label="Швидкий перехід">
-  <a href="#m-list" data-t="m-list"><span>☰</span>Страви</a>
-  <a href="#m-chat" data-t="m-chat"><span>✦</span>Чат</a>
-  <a href="#hrec" data-t="hrec"><span>◉</span>Рецепт</a>
-  <a href="#m-conv" data-t="m-conv"><span>⚖</span>Міри</a>
-</nav>
 <script type="application/json" id="book-data">{{ book | tojson }}</script>
 <script type="application/json" id="tips-data">{{ tips | tojson }}</script>
 <script type="application/json" id="conv-data">{{ conv | tojson }}</script>
