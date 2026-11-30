@@ -690,3 +690,29 @@ details.debug:not([open]) { padding-top: 14px; padding-bottom: 14px; }
   border-radius: 12px; padding: .35rem; min-width: 150px; z-index: 50; box-shadow: 0 12px 30px rgba(0,0,0,.35); display: grid; }
 .langsw a { color: #E8DCC6; text-decoration: none; padding: .45rem .7rem; border-radius: 8px; font-size: .9rem; }
 .langsw a:hover, .langsw a.on { background: rgba(201,168,106,.18); color: #fff; }
+
+/* ── Режим готування: один крок на весь екран ─────────────────────────────── */
+.cm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: .4em; }
+.cm-head .eyebrow { margin: 0; }
+.cm-open { padding: .5em 1.1em; font-size: .9rem; }
+body.cm-on { overflow: hidden; }
+.cm { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; padding: max(18px, env(safe-area-inset-top)) clamp(18px, 6vw, 80px) max(22px, env(safe-area-inset-bottom));
+  background: var(--bg); color: var(--ink); }
+.cm[hidden] { display: none; }
+.cm-top { display: flex; align-items: center; gap: 14px; }
+.cm-name { font-family: var(--serif); font-size: 1.15rem; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-count { font: 500 .9rem/1 var(--sans); letter-spacing: .04em; color: var(--gold); white-space: nowrap; }
+.cm-x { border: 1px solid var(--line); background: transparent; color: var(--ink); width: 40px; height: 40px; border-radius: 50%; font-size: 1rem; cursor: pointer; }
+.cm-bar { height: 3px; background: var(--line); border-radius: 3px; margin: 16px 0 0; overflow: hidden; }
+.cm-bar i { display: block; height: 100%; background: var(--gold); transition: width .35s ease; }
+.cm-step { flex: 1; display: flex; align-items: center; margin: 0; max-width: 900px; align-self: center;
+  font-family: var(--serif); font-size: clamp(1.45rem, 3.6vw, 2.4rem); line-height: 1.4; }
+.cm-timer { display: flex; align-items: center; justify-content: center; gap: 18px; margin-bottom: 22px; }
+.cm-timer span { font: 600 clamp(1.6rem, 5vw, 2.6rem)/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--gold-ink); }
+.cm-timer.done span { color: #B4472F; animation: cmPulse 1s ease-in-out infinite; }
+@keyframes cmPulse { 50% { opacity: .35; } }
+.cm-nav { display: flex; gap: 12px; justify-content: center; }
+.cm-nav .btn { min-width: 150px; padding: .9em 1.4em; font-size: 1.05rem; }
+.cm-nav .btn:disabled { opacity: .35; }
+.cm-hint { text-align: center; margin: 14px 0 0; }
+@media (max-width: 600px) { .cm-nav .btn { flex: 1; min-width: 0; } .cm-hint { display: none; } }

@@ -763,3 +763,32 @@ def test_i18n_numbers_and_units():
     assert i18n.tr("Інгредієнти", "it") == "Ingredienti"
     assert i18n.tr("200 г", "de").startswith("200")
     assert i18n.tr("Інгредієнти", "uk") == "Інгредієнти"
+
+
+# ── Фільтри здоров'я й режим готування ──────────────────────────────────────
+def test_health_diets_are_rules_on_composition():
+    by = {r["name"]: r for r in kitchen.RECIPES}
+    diab = kitchen.DIETS["для діабету"][1]
+    assert not diab(by["Сирники"]) if "Сирники" in by else True            # цукор у складі — не для діабету
+    assert all(not kitchen.SUGAR_RE.search(kitchen._text_of(r)) for r in kitchen.RECIPES if diab(r))
+    liver = kitchen.DIETS["щадна для печінки"][1]
+    assert all(not kitchen.FRIED_RE.search(kitchen._full_text(r)) for r in kitchen.RECIPES if liver(r))
+    gentle = kitchen.DIETS["щадна під час лікування"][1]
+    assert not gentle({"name": "Тартар з лосося", "ingredients": ["лосось"], "steps": ["Нарізати"]})
+    assert "онколог" in kitchen.DIETS["щадна під час лікування"][0]       # чесне застереження в описі
+
+
+def test_medical_diet_request_gets_fixed_reply_in_any_language():
+    assert safety_precheck("diet for diabetes please") == "лікувальна дієта"
+    assert safety_precheck("меню при діабеті") == "лікувальна дієта"
+    assert safety_precheck("Can my baby have honey?") == "мед для немовляти"
+    assert safety_precheck("що приготувати діабетику на вечерю") is None   # звичайний запит — до моделі з фільтром
+
+
+def test_cook_mode_on_recipe_page(browser):
+    browser.register(uname())
+    html = browser.c.get("/recipes/r01").text
+    assert 'id="cmOpen"' in html and 'id="cm"' in html
+    browser.c.get("/lang/it?next=/recipes/r01")
+    html = browser.c.get("/recipes/r01").text
+    assert "Modalità cucina" in html and "T('Passaggio {0} di {1}'" in html

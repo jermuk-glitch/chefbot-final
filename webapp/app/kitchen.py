@@ -100,6 +100,22 @@ def _nut(r, key):
     return None if n is None else n[key]
 
 
+def _full_text(r) -> str:
+    return (_text_of(r) + " " + " ".join(r.get("steps") or [])).lower()
+
+
+ALCOHOL_RE = re.compile(r"\bвин[оа]\b|вина\b|коньяк|ром\b|лікер|горілк|пиво|бренді|граппа|марсал|херес|просекко", re.I)
+FRIED_RE = re.compile(r"фритюр|обсмаж|смаж|підсмаж|зажар", re.I)
+SMOKED_RE = re.compile(r"копчен|бекон|ковбас|сосиск|сардельк|шинк|салямі|хамон|прошуто", re.I)
+HOT_RE = re.compile(r"чилі|гострий перець|кайєн|табаско|хрін|гірчиц|аджик", re.I)
+RAW_RE = re.compile(r"тартар|карпачо|суші|гравлакс|оселед|малосол|тірамісу|сир(ий|а|е|і) (яйц|жовтк|білк|риб|лосос|м'яс)|сирих яєць|не варити", re.I)
+PROCESSED_RE = re.compile(r"ковбас|сосиск|сардельк|бекон|майонез|кетчуп|маргарин|напівфабрикат|кубик", re.I)
+
+
+def _carbs(r):
+    return _nut(r, "carbs_g")
+
+
 DIETS = {
     "вегетаріанська": ("без м'яса й риби", lambda r: bool(r.get("vegetarian"))),
     "веганська": ("без продуктів тваринного походження",
@@ -111,9 +127,22 @@ DIETS = {
     "низьковуглеводна": ("до 20 г вуглеводів на порцію", lambda r: (_nut(r, "carbs_g") or 999) <= 20),
     "легка": ("до 450 ккал на порцію", lambda r: (_nut(r, "kcal") or 9999) <= 450),
     "високобілкова": ("від 25 г білка на порцію", lambda r: (_nut(r, "protein_g") or 0) >= 25),
+    # Здоров'я: правила рахує код за складом і КБЖВ; це підказка, а не лікування — порцію й меню узгоджують з лікарем.
+    "для діабету": ("без доданого цукру, до 45 г вуглеводів на порцію; меню узгодьте з лікарем",
+                    lambda r: not SUGAR_RE.search(_text_of(r)) and (_carbs(r) if _carbs(r) is not None else 999) <= 45),
+    "щадна для печінки": ("до 20 г жиру на порцію, без смаженого, копченого, гострого й алкоголю",
+                          lambda r: (_nut(r, "fat_g") if _nut(r, "fat_g") is not None else 999) <= 20
+                          and not (FRIED_RE.search(_full_text(r)) or SMOKED_RE.search(_full_text(r))
+                                   or HOT_RE.search(_full_text(r)) or ALCOHOL_RE.search(_full_text(r)))),
+    "щадна під час лікування": ("для онкопацієнтів: усе термічно оброблене, без сирої риби, сирих яєць, алкоголю, гострого й копченого — лише за погодженням з онкологом",
+                                lambda r: not (RAW_RE.search(_full_text(r)) or ALCOHOL_RE.search(_full_text(r))
+                                               or HOT_RE.search(_full_text(r)) or SMOKED_RE.search(_full_text(r)))),
+    "біохакінг": ("від 20 г білка й до 40 г вуглеводів на порцію, без цукру й ультраоброблених продуктів",
+                  lambda r: (_nut(r, "protein_g") or 0) >= 20 and (_carbs(r) if _carbs(r) is not None else 999) <= 40
+                  and not SUGAR_RE.search(_text_of(r)) and not PROCESSED_RE.search(_full_text(r))),
 }
 DIET_NAMES = list(DIETS)
-NEEDS_NUTRITION = {"низьковуглеводна", "легка", "високобілкова"}
+NEEDS_NUTRITION = {"низьковуглеводна", "легка", "високобілкова", "для діабету", "щадна для печінки", "біохакінг"}
 
 
 def diet_violations(r, diets: list[str]) -> list[str]:

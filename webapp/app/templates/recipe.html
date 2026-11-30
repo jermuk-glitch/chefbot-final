@@ -1,5 +1,52 @@
 {% extends "base.html" %}
-{% block title %}{{ r.name }} · ChefBot{% endblock %}
+{% block title %}{{ r.name }} · ChefBot<div class="cm" id="cm" hidden role="dialog" aria-modal="true" aria-label="Режим готування">
+  <div class="cm-top"><span class="cm-name">{{ data.name }}</span><span class="cm-count" id="cmCount"></span>
+    <button type="button" class="cm-x" id="cmClose" aria-label="Закрити">✕</button></div>
+  <div class="cm-bar"><i id="cmBar"></i></div>
+  <p class="cm-step" id="cmText" aria-live="polite"></p>
+  <div class="cm-timer" id="cmTimer" hidden><button type="button" class="btn" id="cmTBtn"></button><span id="cmTLeft"></span></div>
+  <div class="cm-nav"><button type="button" class="btn ghost" id="cmPrev">← Назад</button>
+    <button type="button" class="btn" id="cmNext">Далі →</button></div>
+  <p class="muted small cm-hint">Екран не згасне, поки відкрито цей режим. Гортайте свайпом або стрілками.</p>
+</div>
+<script>
+(function(){
+  var open=document.getElementById('cmOpen'); if(!open) return;
+  var box=document.getElementById('cm'), li=[].slice.call(document.querySelectorAll('#cmSteps li')).map(function(x){return x.textContent.trim();});
+  var i=0, lock=null, tid=null, left=0;
+  var $=function(id){return document.getElementById(id);};
+  function mins(t){var m=t.match(/(\d+)(?:\s*[–-]\s*(\d+))?\s*(хв|min|Min|год|h\b|Std|ore|heure)/);
+    if(!m) return 0; var n=+(m[2]||m[1]); return /год|h\b|Std|ore|heure/.test(m[3])?n*60:n;}
+  function fmt(s){var m=Math.floor(s/60), x=s%60; return m+':'+(x<10?'0':'')+x;}
+  function stopT(){clearInterval(tid); tid=null;}
+  function show(){
+    stopT(); $('cmText').textContent=li[i]; $('cmCount').textContent=T('Крок {0} з {1}', i+1, li.length);
+    $('cmBar').style.width=((i+1)/li.length*100)+'%';
+    $('cmPrev').disabled=i===0; $('cmNext').textContent=i===li.length-1?T('Готово ✓'):T('Далі →');
+    var m=mins(li[i]); $('cmTimer').hidden=!m; left=m*60; $('cmTLeft').textContent=m?fmt(left):'';
+    $('cmTBtn').textContent=T('⏱ Таймер {0} хв', m);
+  }
+  $('cmTBtn').onclick=function(){
+    if(tid){stopT(); $('cmTBtn').textContent=T('▶ Продовжити'); return;}
+    $('cmTBtn').textContent=T('⏸ Пауза');
+    tid=setInterval(function(){left--; $('cmTLeft').textContent=fmt(Math.max(left,0));
+      if(left<=0){stopT(); $('cmTLeft').textContent=T('Час вийшов!'); $('cmTimer').classList.add('done');
+        try{navigator.vibrate&&navigator.vibrate([300,150,300]);}catch(e){}
+        try{var a=new (window.AudioContext||window.webkitAudioContext)(), o=a.createOscillator(); o.frequency.value=880; o.connect(a.destination); o.start(); o.stop(a.currentTime+.6);}catch(e){}}},1000);
+  };
+  function go(d){var n=i+d; if(n<0) return; if(n>=li.length){close(); return;} i=n; $('cmTimer').classList.remove('done'); show();}
+  function close(){box.hidden=true; document.body.classList.remove('cm-on'); stopT(); if(lock){lock.release().catch(function(){}); lock=null;}}
+  open.onclick=function(){i=0; box.hidden=false; document.body.classList.add('cm-on'); show();
+    if(navigator.wakeLock) navigator.wakeLock.request('screen').then(function(l){lock=l;}).catch(function(){});};
+  $('cmClose').onclick=close; $('cmPrev').onclick=function(){go(-1);}; $('cmNext').onclick=function(){go(1);};
+  document.addEventListener('keydown',function(e){if(box.hidden) return;
+    if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();go(1);} else if(e.key==='ArrowLeft') go(-1); else if(e.key==='Escape') close();});
+  var x0=null; box.addEventListener('touchstart',function(e){x0=e.touches[0].clientX;},{passive:true});
+  box.addEventListener('touchend',function(e){if(x0===null) return; var dx=e.changedTouches[0].clientX-x0; x0=null;
+    if(Math.abs(dx)>60) go(dx<0?1:-1);});
+})();
+</script>
+{% endblock %}
 {% block content %}
 <p><a href="/recipes" class="small">← Рецептурник</a></p>
 <section class="card rhero">
@@ -41,8 +88,9 @@
     {% if nut %}<p class="small muted" style="margin-top:14px">≈ <b>{{ nut.kcal }} ккал</b> на порцію · Б {{ nut.protein_g }} г · Ж {{ nut.fat_g }} г · В {{ nut.carbs_g }} г<br>{{ nut.source }}</p>{% endif %}
   </section>
   <section class="card">
-    <p class="eyebrow">Приготування</p>
-    <ol class="steps">{% for s in data.steps %}<li>{{ s }}</li>{% endfor %}</ol>
+    <div class="cm-head"><p class="eyebrow">Приготування</p>
+      {% if data.steps %}<button type="button" class="btn cm-open" id="cmOpen">▶ Режим готування</button>{% endif %}</div>
+    <ol class="steps" id="cmSteps">{% for s in data.steps %}<li>{{ s }}</li>{% endfor %}</ol>
     <p class="eyebrow" style="margin-top:18px">До столу</p>
     <ul class="ing">{% for d in drinks %}<li><span>{{ d.name }}<br><span class="muted small">{{ d.note }}</span></span><b>{{ d.temp if d.temp != '—' }}</b></li>{% endfor %}</ul>
     {% if table %}<p class="eyebrow" style="margin-top:18px">Як накрити стіл · {{ table["style"] }}</p>
@@ -52,4 +100,51 @@
     </dl><p class="small muted">💡 {{ table["порада"] }}</p>{% endif %}
   </section>
 </div>
+<div class="cm" id="cm" hidden role="dialog" aria-modal="true" aria-label="Режим готування">
+  <div class="cm-top"><span class="cm-name">{{ data.name }}</span><span class="cm-count" id="cmCount"></span>
+    <button type="button" class="cm-x" id="cmClose" aria-label="Закрити">✕</button></div>
+  <div class="cm-bar"><i id="cmBar"></i></div>
+  <p class="cm-step" id="cmText" aria-live="polite"></p>
+  <div class="cm-timer" id="cmTimer" hidden><button type="button" class="btn" id="cmTBtn"></button><span id="cmTLeft"></span></div>
+  <div class="cm-nav"><button type="button" class="btn ghost" id="cmPrev">← Назад</button>
+    <button type="button" class="btn" id="cmNext">Далі →</button></div>
+  <p class="muted small cm-hint">Екран не згасне, поки відкрито цей режим. Гортайте свайпом або стрілками.</p>
+</div>
+<script>
+(function(){
+  var open=document.getElementById('cmOpen'); if(!open) return;
+  var box=document.getElementById('cm'), li=[].slice.call(document.querySelectorAll('#cmSteps li')).map(function(x){return x.textContent.trim();});
+  var i=0, lock=null, tid=null, left=0;
+  var $=function(id){return document.getElementById(id);};
+  function mins(t){var m=t.match(/(\d+)(?:\s*[–-]\s*(\d+))?\s*(хв|min|Min|год|h\b|Std|ore|heure)/);
+    if(!m) return 0; var n=+(m[2]||m[1]); return /год|h\b|Std|ore|heure/.test(m[3])?n*60:n;}
+  function fmt(s){var m=Math.floor(s/60), x=s%60; return m+':'+(x<10?'0':'')+x;}
+  function stopT(){clearInterval(tid); tid=null;}
+  function show(){
+    stopT(); $('cmText').textContent=li[i]; $('cmCount').textContent=T('Крок {0} з {1}', i+1, li.length);
+    $('cmBar').style.width=((i+1)/li.length*100)+'%';
+    $('cmPrev').disabled=i===0; $('cmNext').textContent=i===li.length-1?T('Готово ✓'):T('Далі →');
+    var m=mins(li[i]); $('cmTimer').hidden=!m; left=m*60; $('cmTLeft').textContent=m?fmt(left):'';
+    $('cmTBtn').textContent=T('⏱ Таймер {0} хв', m);
+  }
+  $('cmTBtn').onclick=function(){
+    if(tid){stopT(); $('cmTBtn').textContent=T('▶ Продовжити'); return;}
+    $('cmTBtn').textContent=T('⏸ Пауза');
+    tid=setInterval(function(){left--; $('cmTLeft').textContent=fmt(Math.max(left,0));
+      if(left<=0){stopT(); $('cmTLeft').textContent=T('Час вийшов!'); $('cmTimer').classList.add('done');
+        try{navigator.vibrate&&navigator.vibrate([300,150,300]);}catch(e){}
+        try{var a=new (window.AudioContext||window.webkitAudioContext)(), o=a.createOscillator(); o.frequency.value=880; o.connect(a.destination); o.start(); o.stop(a.currentTime+.6);}catch(e){}}},1000);
+  };
+  function go(d){var n=i+d; if(n<0) return; if(n>=li.length){close(); return;} i=n; $('cmTimer').classList.remove('done'); show();}
+  function close(){box.hidden=true; document.body.classList.remove('cm-on'); stopT(); if(lock){lock.release().catch(function(){}); lock=null;}}
+  open.onclick=function(){i=0; box.hidden=false; document.body.classList.add('cm-on'); show();
+    if(navigator.wakeLock) navigator.wakeLock.request('screen').then(function(l){lock=l;}).catch(function(){});};
+  $('cmClose').onclick=close; $('cmPrev').onclick=function(){go(-1);}; $('cmNext').onclick=function(){go(1);};
+  document.addEventListener('keydown',function(e){if(box.hidden) return;
+    if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();go(1);} else if(e.key==='ArrowLeft') go(-1); else if(e.key==='Escape') close();});
+  var x0=null; box.addEventListener('touchstart',function(e){x0=e.touches[0].clientX;},{passive:true});
+  box.addEventListener('touchend',function(e){if(x0===null) return; var dx=e.changedTouches[0].clientX-x0; x0=null;
+    if(Math.abs(dx)>60) go(dx<0?1:-1);});
+})();
+</script>
 {% endblock %}
