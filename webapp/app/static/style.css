@@ -852,3 +852,9 @@ body.cm-on { overflow: hidden; }
   .h-list .hl-pick .pk-g > span { flex-basis: 40px; }
   .h-list .hl-pick .pk { min-height: 0; font-size: .76rem; padding: 4px 7px; }
 }
+
+/* ══ «Живе фото»: коротке відео страви поверх фото ═══════════════════════ */
+.rhero .ph, #hr-ph { position: relative; overflow: hidden; }
+.ph-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+video.shr-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+@media (prefers-reduced-motion: reduce) { .ph-video { display: none; } }

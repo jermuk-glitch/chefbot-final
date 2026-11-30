@@ -96,6 +96,13 @@
     const r = D[i]; st.cur = i; st.n = whoServings(r);
     $("hr-ph").style.backgroundImage = r.img ? `url('/static/img/${r.img}')` : "none";
     $("hr-ph").classList.toggle("noimg", !r.img);
+    // «живе фото»: коротке беззвучне відео страви, якщо воно є
+    let vid = $("hr-ph").querySelector("video");
+    if (r.video) {
+      if (!vid) { vid = document.createElement("video"); vid.className = "ph-video"; vid.muted = true; vid.loop = true;
+        vid.autoplay = true; vid.playsInline = true; vid.setAttribute("aria-hidden", "true"); $("hr-ph").append(vid); }
+      if (vid.getAttribute("src") !== r.video) { vid.src = r.video; vid.poster = r.img ? `/static/img/${r.img}` : ""; vid.play().catch(() => {}); }
+    } else if (vid) vid.remove();
     $("hr-cat").textContent = r.cat; $("hr-name").textContent = r.name; $("hr-desc").textContent = r.desc;
     $("hr-time").textContent = r.time;
     const safe = $("hr-safe"); safe.className = "small";

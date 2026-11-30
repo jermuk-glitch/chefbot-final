@@ -857,3 +857,12 @@ def test_public_share_page_and_card():
     png = g.get("/r/r01.png", params={"fmt": "post"})
     assert png.headers["content-type"] == "image/png" and png.content[:4] == b"\x89PNG"
     assert g.get("/r/u1").status_code == 404           # власні рецепти — приватні
+
+
+def test_dish_video_on_recipe_page_when_file_exists(browser):
+    browser.register(uname())
+    assert kitchen.video_of("r34") == "/static/video/r34.mp4" and kitchen.video_of("r01") is None
+    html = browser.c.get("/recipes/r34").text
+    assert '<video class="ph-video" src="/static/video/r34.mp4"' in html and "muted" in html and "playsinline" in html
+    assert "<video" not in browser.c.get("/recipes/r01").text
+    assert browser.c.get("/static/video/r34.mp4").status_code == 200

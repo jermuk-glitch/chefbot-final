@@ -524,6 +524,7 @@ def recipe_page(request: Request, key: str, user: User = Depends(require_user), 
         n = note_of(s, user.id, r["key"])
     return render(request, "recipe.html", r=card(r, family, favs, profile), data=data, nut=kitchen.nutrition(r), subs=subs, table=kitchen.table_style(r),
                   drinks=kitchen.drinks_for(r), added=added, family=family, note=n.as_dict() if n else None,
+                  video=kitchen.video_of(r["key"]),
                   shareable=not r.get("own"))
 
 
@@ -895,7 +896,7 @@ def recipe_view(r: dict, family: list[dict] | None = None, profile: dict | None 
     n = kitchen.nutrition(r)
     am = r.get("amounts") or [[i, ""] for i in r.get("ingredients", [])]
     v = {
-        "key": r["key"], "name": r["name"], "img": r.get("img"), "cat": r.get("category", ""),
+        "key": r["key"], "name": r["name"], "img": r.get("img"), "video": kitchen.video_of(r["key"]), "cat": r.get("category", ""),
         "time": r.get("time", ""), "mins": kitchen.minutes(r.get("time")) or 999,
         "servings": r.get("servings") or 4, "desc": r.get("description", ""), "amounts": am,
         "subs": {j: sb for j, a in enumerate(am) if (sb := kitchen.ingredient_subs(a[0]))},
@@ -1134,7 +1135,7 @@ def share_page(request: Request, key: str):
     r = _public_recipe(key)
     lang = get_lang(request)
     base = public_base(request)
-    return render(request, "share.html", r=r, data=kitchen.scaled(r, None), nut=kitchen.nutrition(r),
+    return render(request, "share.html", r=r, data=kitchen.scaled(r, None), nut=kitchen.nutrition(r), video=kitchen.video_of(key),
                   og_image=f"{base}/r/{key}.png?fmt=og&lang={lang}", og_url=f"{base}/r/{key}")
 
 

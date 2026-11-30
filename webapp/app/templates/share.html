@@ -14,7 +14,8 @@
 {% block mainclass %}page narrow{% endblock %}
 {% block content %}
 <article class="card shr">
-  <img class="shr-img" src="/static/img/{{ r.img or 'cover.jpg' }}" alt="{{ r.name }}">
+  {% if video %}<video class="shr-img" src="{{ video }}" poster="/static/img/{{ r.img or 'cover.jpg' }}" autoplay muted loop playsinline preload="metadata" aria-label="{{ r.name }}"></video>
+  {% else %}<img class="shr-img" src="/static/img/{{ r.img or 'cover.jpg' }}" alt="{{ r.name }}">{% endif %}
   <div class="shr-body">
     <p class="eyebrow">{{ r.category }} · ⏱ {{ r.time }} · {{ data.servings }} порц.</p>
     <h1>{{ r.name }}</h1>

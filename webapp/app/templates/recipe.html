@@ -3,7 +3,7 @@
 {% block content %}
 <p><a href="/recipes" class="small">← Рецептурник</a></p>
 <section class="card rhero">
-  {% if r.img %}<div class="ph" style="background-image:url('/static/img/{{ r.img }}')"></div>{% else %}<div class="ph" style="background-image:url('/static/img/cover.jpg')"></div>{% endif %}
+  {% if r.img %}<div class="ph" style="background-image:url('/static/img/{{ r.img }}')">{% if video %}<video class="ph-video" src="{{ video }}" poster="/static/img/{{ r.img }}" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video>{% endif %}</div>{% else %}<div class="ph" style="background-image:url('/static/img/cover.jpg')"></div>{% endif %}
   <div class="info">
     <p class="eyebrow">{{ r.category }} · ⏱ {{ r.time }}</p>
     <h1>{{ r.name }}</h1>

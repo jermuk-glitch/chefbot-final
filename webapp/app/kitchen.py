@@ -930,3 +930,12 @@ def merge_qty(existing: str, new: str) -> str:
     if a is not None and b is not None and ua == ub:
         return f"{_fmt(a + b)} {ua}".strip()
     return f"{existing} + {new}" if existing else new
+
+
+# ── Короткі відео страв (static/video/<key>.mp4): «живе фото» в картці рецепта ──
+VIDEO_DIR = Path(__file__).parent / "static" / "video"
+
+
+def video_of(key: str) -> str | None:
+    f = VIDEO_DIR / f"{key}.mp4"
+    return f"/static/video/{key}.mp4" if key and f.is_file() else None
