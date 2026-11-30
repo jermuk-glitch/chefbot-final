@@ -939,3 +939,15 @@ VIDEO_DIR = Path(__file__).parent / "static" / "video"
 def video_of(key: str) -> str | None:
     f = VIDEO_DIR / f"{key}.mp4"
     return f"/static/video/{key}.mp4" if key and f.is_file() else None
+
+
+def process_video(key: str) -> str | None:
+    """Відео приготування: усі кроки поспіль (static/video/<key>-process.mp4)."""
+    f = VIDEO_DIR / f"{key}-process.mp4"
+    return f"/static/video/{key}-process.mp4" if key and f.is_file() else None
+
+
+def step_videos(key: str, n: int) -> list[str | None]:
+    """Кліп до кожного кроку (static/video/steps/<key>/<номер>.mp4); None — для кроку кліпу немає."""
+    d = VIDEO_DIR / "steps" / key
+    return [f"/static/video/steps/{key}/{i}.mp4" if (d / f"{i}.mp4").is_file() else None for i in range(1, n + 1)]

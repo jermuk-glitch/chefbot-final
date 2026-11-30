@@ -858,3 +858,13 @@ body.cm-on { overflow: hidden; }
 .ph-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 video.shr-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
 @media (prefers-reduced-motion: reduce) { .ph-video { display: none; } }
+
+/* ══ Відео приготування ══════════════════════════════════════════════════ */
+.proc { margin: 4px 0 16px; }
+.proc-video { width: 100%; aspect-ratio: 3 / 2; border-radius: 14px; background: #1a1714; display: block; object-fit: cover; }
+.proc figcaption { margin-top: 6px; }
+.cm-vid { display: block; width: min(100%, 760px); max-height: 42vh; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 16px; margin: 16px auto 0; background: #1a1714; }
+.cm-vid[hidden] { display: none; }
+.cm.has-vid .cm-step { flex: 0 1 auto; margin: 18px auto; font-size: clamp(1.2rem, 2.6vw, 1.8rem); }
+.cm.has-vid { overflow-y: auto; }
+@media (prefers-reduced-motion: reduce) { .cm-vid { display: none; } }

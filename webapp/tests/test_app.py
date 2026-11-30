@@ -864,5 +864,9 @@ def test_dish_video_on_recipe_page_when_file_exists(browser):
     assert kitchen.video_of("r34") == "/static/video/r34.mp4" and kitchen.video_of("r01") is None
     html = browser.c.get("/recipes/r34").text
     assert '<video class="ph-video" src="/static/video/r34.mp4"' in html and "muted" in html and "playsinline" in html
-    assert "<video" not in browser.c.get("/recipes/r01").text
+    r01 = browser.c.get("/recipes/r01").text
+    assert 'class="ph-video"' not in r01 and 'class="proc-video"' not in r01 and "data-video=" not in r01
+    html = browser.c.get("/recipes/r34").text                  # борщ: відео приготування + кліп до кожного кроку
+    assert 'class="proc-video" src="/static/video/r34-process.mp4"' in html
+    assert html.count('data-video="/static/video/steps/r34/') == len(kitchen.scaled(kitchen.find_recipe("борщ", kitchen.RECIPES))["steps"])
     assert browser.c.get("/static/video/r34.mp4").status_code == 200

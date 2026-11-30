@@ -45,7 +45,11 @@
   <section class="card">
     <div class="cm-head"><p class="eyebrow">Приготування</p>
       {% if data.steps %}<button type="button" class="btn cm-open" id="cmOpen">▶ Режим готування</button>{% endif %}</div>
-    <ol class="steps" id="cmSteps">{% for s in data.steps %}<li>{{ s }}</li>{% endfor %}</ol>
+    {% if process %}<figure class="proc">
+      <video class="proc-video" src="{{ process }}" controls muted playsinline preload="metadata" poster="{{ process[:-4] }}.jpg"></video>
+      <figcaption class="muted small">▶ Відео приготування — {{ data.steps|length }} кроків, без звуку</figcaption>
+    </figure>{% endif %}
+    <ol class="steps" id="cmSteps">{% for s in data.steps %}<li{% if step_vids[loop.index0] %} data-video="{{ step_vids[loop.index0] }}"{% endif %}>{{ s }}</li>{% endfor %}</ol>
     <p class="eyebrow" style="margin-top:18px">До столу</p>
     <ul class="ing">{% for d in drinks %}<li><span>{{ d.name }}<br><span class="muted small">{{ d.note }}</span></span><b>{{ d.temp if d.temp != '—' }}</b></li>{% endfor %}</ul>
     {% if table %}<p class="eyebrow" style="margin-top:18px">Як накрити стіл · {{ table["style"] }}</p>
@@ -95,6 +99,7 @@
     <button type="button" class="cm-x" id="cmClose" aria-label="Закрити">✕</button></div>
   <div class="cm-bar"><i id="cmBar"></i></div>
   {% if note and note.note %}<p class="cm-note" id="cmNote" data-notr>✎ {{ note.note }}</p>{% endif %}
+  <video class="cm-vid" id="cmVid" muted loop playsinline hidden aria-hidden="true"></video>
   <p class="cm-step" id="cmText" aria-live="polite"></p>
   <div class="cm-timer" id="cmTimer" hidden><button type="button" class="btn" id="cmTBtn"></button><span id="cmTLeft"></span></div>
   <div class="cm-nav"><button type="button" class="btn ghost" id="cmPrev">← Назад</button>
@@ -141,7 +146,8 @@
   }
   /* ── режим готування ── */
   var open=$('cmOpen'); if(!open) return;
-  var box=$('cm'), li=[].slice.call(document.querySelectorAll('#cmSteps li')).map(function(x){return x.textContent.trim();});
+  var lis=[].slice.call(document.querySelectorAll('#cmSteps li')), box=$('cm');
+  var li=lis.map(function(x){return x.textContent.trim();}), vids=lis.map(function(x){return x.dataset.video||'';});
   var i=0, lock=null, tid=null, left=0, reading=false;
   var LANG={uk:'uk-UA',en:'en-US',fr:'fr-FR',it:'it-IT',de:'de-DE'}[document.documentElement.lang]||'uk-UA';
   function mins(t){var m=t.match(/(\d+)(?:\s*[–-]\s*(\d+))?\s*(хв|min|Min|год|h\b|Std|ore|heure)/);
@@ -156,6 +162,8 @@
     var m=mins(li[i]); $('cmTimer').hidden=!m; left=m*60; $('cmTLeft').textContent=m?fmt(left):'';
     $('cmTBtn').textContent=T('⏱ Таймер {0} хв', m);
     if($('cmNote')) $('cmNote').hidden = i!==0;
+    var cv=$('cmVid'); cv.hidden=!vids[i]; box.classList.toggle('has-vid', !!vids[i]);
+    if(vids[i]){ if(cv.getAttribute('src')!==vids[i]) cv.src=vids[i]; cv.play().catch(function(){}); } else { cv.pause(); }
     if(reading) say(li[i]);
   }
   function timer(){
@@ -195,7 +203,7 @@
   if(!('speechSynthesis' in window)) $('cmRead').hidden=true;
   $('cmRead').onclick=function(){ reading=!reading; $('cmRead').setAttribute('aria-pressed',reading); $('cmRead').classList.toggle('on',reading);
     if(reading) say(li[i]); else speechSynthesis.cancel(); };
-  function close(){box.hidden=true; document.body.classList.remove('cm-on'); stopT(); if(listening){micState(false); try{rec.stop();}catch(e){}}
+  function close(){box.hidden=true; $('cmVid').pause(); document.body.classList.remove('cm-on'); stopT(); if(listening){micState(false); try{rec.stop();}catch(e){}}
     if('speechSynthesis' in window) speechSynthesis.cancel(); if(lock){lock.release().catch(function(){}); lock=null;}}
   open.onclick=function(){i=0; box.hidden=false; document.body.classList.add('cm-on'); show();
     if(navigator.wakeLock) navigator.wakeLock.request('screen').then(function(l){lock=l;}).catch(function(){});};

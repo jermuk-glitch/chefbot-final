@@ -1,7 +1,7 @@
 /* ChefBot service worker: робить сайт застосунком на телефоні.
    Статика (стилі, скрипти, фото страв) — з кешу; сторінки й чат — завжди з мережі (дані особисті),
    без мережі показуємо сторінку «Немає з'єднання». */
-const VERSION = "chefbot-v20";
+const VERSION = "chefbot-v21";
 const CORE = ["/static/style.css", "/static/home.js", "/static/chat.js", "/static/quick.js", "/static/img/cover.jpg",
   "/static/img/marble_light.jpg", "/static/icons/icon-192.png", "/offline"];
 

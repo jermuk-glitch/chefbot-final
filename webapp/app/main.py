@@ -524,7 +524,8 @@ def recipe_page(request: Request, key: str, user: User = Depends(require_user), 
         n = note_of(s, user.id, r["key"])
     return render(request, "recipe.html", r=card(r, family, favs, profile), data=data, nut=kitchen.nutrition(r), subs=subs, table=kitchen.table_style(r),
                   drinks=kitchen.drinks_for(r), added=added, family=family, note=n.as_dict() if n else None,
-                  video=kitchen.video_of(r["key"]),
+                  video=kitchen.video_of(r["key"]), process=kitchen.process_video(r["key"]),
+                  step_vids=kitchen.step_videos(r["key"], len(data.get("steps") or [])),
                   shareable=not r.get("own"))
 
 
