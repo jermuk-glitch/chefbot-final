@@ -2737,5 +2737,7 @@
 "🔒 Ключ шифрується на сервері (Fernet) і використовується лише для ваших запитів; на сторінці видно тільки маску. Видалити або замінити ключ можна будь-коли.": "🔒 La chiave è cifrata sul server (Fernet) e usata solo per le tue richieste; la pagina mostra solo una maschera. Puoi eliminarla o sostituirla in qualsiasi momento.",
 "🛒 В покупки": "🛒 Alla spesa",
 "🛒 Спільний список покупок": "🛒 Lista della spesa condivisa",
-"🛒 Усе меню в покупки": "🛒 Tutto il menu alla spesa"
+"🛒 Усе меню в покупки": "🛒 Tutto il menu alla spesa",
+"— додайте кожного, хто їсть: ім'я, алергії (горіхи, глютен, молоко, яйця, риба, морепродукти, мед, кунжут), вегетаріанець чи ні.": "— aggiungi chiunque mangi: nome, allergie (frutta a guscio, glutine, latte, uova, pesce, frutti di mare, miele, sesamo), vegetariano o no.",
+"Забагато невдалих спроб. Спробуйте за 15 хвилин.": "Troppi tentativi falliti. Riprova tra 15 minuti."
 }
