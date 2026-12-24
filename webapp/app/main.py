@@ -46,13 +46,45 @@ SHARED_KEY = _clean_key(os.getenv("CHEFBOT_SHARED_KEY", ""))
 SHARED_DAILY = max(1, int(os.getenv("CHEFBOT_SHARED_DAILY", "30") or 30))
 
 
-def shared_used_today(user_id: int) -> int:
-    """Скільки запитів людина вже зробила сьогодні (UTC) — рахуємо її повідомлення в чаті."""
+def _today() -> str:
     from datetime import datetime, timezone
-    start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def shared_used_today(user_id: int) -> int:
+    """Скільки запитів на спільному ключі людина зробила сьогодні (UTC). Лічильник окремий від історії чату:
+    «Очистити чат» його не обнуляє."""
     with SessionLocal() as s:
-        return s.scalar(select(func.count(ChatMessage.id)).where(
-            ChatMessage.user_id == user_id, ChatMessage.role == "user", ChatMessage.created_at >= start)) or 0
+        used = prefs_of(s, user_id).get("shared_used") or {}
+    return int(used.get("n", 0)) if used.get("day") == _today() else 0
+
+
+def count_shared(user_id: int, delta: int) -> None:
+    n = max(0, shared_used_today(user_id) + delta)
+    with SessionLocal.begin() as s:
+        update_prefs(s, user_id, shared_used={"day": _today(), "n": n})
+
+
+# Захист від підбору пароля: після LOGIN_FAILS невдалих спроб для одного логіна — пауза.
+# Лічильник у пам'яті процесу: на безкоштовному Render процес один, а перезапуск лише знімає паузу.
+LOGIN_FAILS, LOGIN_PAUSE_S = 10, 15 * 60
+_login_fails: dict[str, list[float]] = {}
+
+
+def login_blocked(key: str) -> bool:
+    fresh = [t for t in _login_fails.get(key, []) if time.time() - t < LOGIN_PAUSE_S]
+    if fresh:
+        _login_fails[key] = fresh
+    else:
+        _login_fails.pop(key, None)
+    return len(fresh) >= LOGIN_FAILS
+
+
+def login_failed(key: str) -> None:
+    if len(_login_fails) > 5000:  # щоб вигадані логіни не з'їли пам'ять
+        for k in [k for k, v in _login_fails.items() if time.time() - v[-1] >= LOGIN_PAUSE_S] or list(_login_fails)[:1000]:
+            _login_fails.pop(k, None)
+    _login_fails.setdefault(key, []).append(time.time())
 
 
 def chat_key(user: User) -> tuple[str | None, bool]:
@@ -337,10 +369,16 @@ def login_page(request: Request, next: str = ""):
 def login(request: Request, username: str = Form(...), password: str = Form(...), csrf: str = Form(None),
           remember: str = Form(None), remember_box: str = Form(None), next: str = Form("")):
     check_csrf(request, csrf)
+    login_key = blind_index(username)
+    if login_blocked(login_key):
+        return render(request, "auth.html", mode="login", error="Забагато невдалих спроб. Спробуйте за 15 хвилин.",
+                      next=safe_next(next))
     with SessionLocal() as s:
-        user = s.scalar(select(User).where(User.username_hash == blind_index(username)))
+        user = s.scalar(select(User).where(User.username_hash == login_key))
     if not user or not verify_password(password, user.password_hash):
+        login_failed(login_key)
         return render(request, "auth.html", mode="login", error="Невірний логін або пароль.", next=safe_next(next))
+    _login_fails.pop(login_key, None)
     start_session(request, user.id, remember=bool(remember) or not remember_box)
     resp = redirect(after_login_url(user.id, next, "/chat" if user.api_key_enc or SHARED_KEY else "/settings"))
     with SessionLocal() as s:
@@ -463,8 +501,12 @@ def api_chat(request: Request, body: ChatIn, user: User = Depends(require_user))
                                       "в «Налаштуваннях» — і лімітів не буде, або повертайтеся завтра.", "limit": True},
                             status_code=429)
 
+    if shared:  # рахуємо до виклику, щоб паралельні запити не обійшли ліміт
+        count_shared(user.id, +1)
     reply = cb_agent.answer(user.id, api_key, user.model_id, text, lang=get_lang(request))
     api_failed = reply.fixed and "помилка API" in reply.tools
+    if shared and api_failed:  # відповіді не було — запит не витрачено
+        count_shared(user.id, -1)
     with SessionLocal.begin() as s:
         if not api_failed:  # помилки API в історію не пишемо — «Спитати ще раз» надішле те саме
             s.add(ChatMessage(user_id=user.id, role="user", content=text))

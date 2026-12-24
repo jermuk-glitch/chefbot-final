@@ -870,3 +870,130 @@ def test_dish_video_on_recipe_page_when_file_exists(browser):
     assert 'class="proc-video" src="/static/video/r34-process.mp4"' in html
     assert html.count('data-video="/static/video/steps/r34/') == len(kitchen.scaled(kitchen.find_recipe("борщ", kitchen.RECIPES))["steps"])
     assert browser.c.get("/static/video/r34.mp4").status_code == 200
+
+
+# ── Алергени: краще зайва позначка, ніж пропущена ────────────────────────────
+def _own(*names, **flags):
+    return {"name": "т", "ingredients": [n.lower() for n in names], "amounts": [[n, ""] for n in names],
+            "nuts": False, "gluten_free": True, **flags}
+
+
+@pytest.mark.parametrize("name,allergen", [
+    ("Кефір", "молоко"), ("Ряжанка", "молоко"), ("Масло", "молоко"), ("Сир кисломолочний", "молоко"), ("Бринза", "молоко"),
+    ("Butter", "молоко"), ("Whole milk", "молоко"), ("Parmesan cheese", "молоко"), ("Lait entier", "молоко"),
+    ("Panna fresca", "молоко"), ("Schlagsahne", "молоко"), ("Buttermilk", "молоко"),
+    ("3 яєць", "яйця"), ("Яйце", "яйця"), ("Жовтки", "яйця"), ("Яєчні білки", "яйця"), ("Майонез", "яйця"), ("2 large eggs", "яйця"),
+    ("Œufs", "яйця"), ("Uova", "яйця"), ("Eigelb", "яйця"),
+    ("Анчоуси", "риба"), ("Рибний соус", "риба"), ("Smoked salmon", "риба"), ("Крабові палички", "риба"),
+    ("Мідії", "морепродукти"), ("Тигрові креветки", "морепродукти"), ("Prawns", "морепродукти"),
+    ("Мигдальне борошно", "горіхи"), ("Peanut butter", "горіхи"), ("Haselnüsse", "горіхи"), ("Волоські горіхи", "горіхи"),
+    ("Honey", "мед"), ("Мед", "мед"), ("Тахіні", "кунжут"), ("Кунжутна олія", "кунжут"), ("Sesame seeds", "кунжут"),
+])
+def test_allergen_is_recognised(name, allergen):
+    assert allergen in kitchen.recipe_allergens(_own(name))
+
+
+@pytest.mark.parametrize("name", [
+    "Гриби", "Кленовий сироп", "Кокосове молоко", "Coconut milk", "Арахісове масло", "Peanut butter", "Butternut squash",
+    "Фетучині", "Яловичі медальйони", "Мускатний горіх", "Nutmeg", "Білокачанна капуста", "Eggplant", "Сира морква", "Рибай",
+])
+def test_lookalikes_are_not_flagged(name):
+    expected = {"горіхи"} if name in ("Арахісове масло", "Peanut butter") else set()
+    assert set(kitchen.recipe_allergens(_own(name))) == expected
+
+
+def test_kefir_soup_hidden_from_milk_allergy():
+    """Регресія: холодник на кефірі пропонували людині з алергією на молоко."""
+    fam = [{"name": "син", "allergies": ["молоко"], "vegetarian": False}]
+    res = kitchen.search("холодник", family=fam)
+    assert "Холодник на кефірі" not in [r["name"] for r in res["recipes"]]
+    assert "Холодник на кефірі" in [r["name"] for r in res["excluded_for_family"]]
+    assert "Холодник на кефірі" not in [r["name"] for r in kitchen.search("суп", diets=["без лактози"], limit=50)["recipes"]]
+
+
+def test_imported_english_recipe_is_not_vegetarian_or_sugar_free():
+    r = _own("Chicken breast", "Brown sugar", "Spaghetti")
+    flags = kitchen.guess_flags(r)
+    assert not flags["vegetarian"] and not flags["gluten_free"]
+    assert "без цукру" not in kitchen.fits_diets(r) and "для діабету" not in kitchen.fits_diets(r)
+
+
+# ── Повтор не подвоює покупки ────────────────────────────────────────────────
+def _new_user():
+    b = Browser()
+    name = uname()
+    b.register(name)
+    return b, name, user_id(name)
+
+
+def _potato(uid):
+    with SessionLocal() as s:
+        return [i.qty for i in s.query(ShoppingItem).filter_by(user_id=uid) if i.name == "Картопля"]
+
+
+def test_model_switch_does_not_double_shopping(monkeypatch):
+    from app import agent
+    _, _, uid = _new_user()
+
+    def run(a, messages, user_id):
+        tool = next(t for t in a.tools if getattr(t, "__name__", "") == "add_to_shopping")
+        assert '"items_added": 5' in tool("Деруни")
+        if a.model.id == "first":
+            raise RuntimeError("503 UNAVAILABLE")      # модель упала вже ПІСЛЯ запису
+        return type("Out", (), {"status": "ok"})()
+
+    monkeypatch.setattr(agent, "_run", run)
+    _, used = agent.run_with_chain(uid, "k", ["first", "second"], "", [])
+    assert used == "second" and _potato(uid) == ["1 кг"]
+    agent.run_with_chain(uid, "k", ["second"], "", [])   # новий запит людини — додаємо справді ще раз
+    assert _potato(uid) == ["2 кг"]
+
+
+def test_all_models_failed_after_write_tells_the_truth(monkeypatch):
+    from app import agent
+    _, _, uid = _new_user()
+
+    def run(a, messages, user_id):
+        next(t for t in a.tools if getattr(t, "__name__", "") == "add_to_shopping")("Деруни")
+        raise RuntimeError("503 UNAVAILABLE")
+
+    monkeypatch.setattr(agent, "_run", run)
+    r = agent.answer(uid, "k", "gemini-3.5-flash-lite", "Додай деруни в покупки")
+    assert "«Деруни» уже додано" in r.text and not r.retryable and _potato(uid) == ["1 кг"]
+
+
+# ── Ліміти ───────────────────────────────────────────────────────────────────
+def test_clearing_chat_does_not_reset_daily_limit(browser, monkeypatch):
+    import app.main as m
+    monkeypatch.setattr(m, "SHARED_KEY", "GOOD_KEY")
+    monkeypatch.setattr(m, "SHARED_DAILY", 1)
+    browser.register(uname())
+    assert browser.chat("Дай рецепт сирників").json()["quota"] == 0
+    browser.c.post("/chat/clear", data={"csrf": browser.csrf("/chat")})
+    assert browser.chat("Ще одне питання").status_code == 429
+
+
+def test_failed_answer_does_not_spend_limit(monkeypatch):
+    import app.main as m
+    b, _, uid = _new_user()
+    monkeypatch.setattr(m, "SHARED_KEY", "GOOD_KEY")
+    monkeypatch.setattr(m.cb_agent, "answer", lambda *a, **k: m.cb_agent.Reply("x", ["помилка API"], fixed=True))
+    b.chat("Питання")
+    assert m.shared_used_today(uid) == 0
+
+
+def test_login_pauses_after_many_failures(monkeypatch):
+    import app.main as m
+    _, name, _ = _new_user()
+    b = Browser()
+
+    def attempt(password):
+        return b.c.post("/login", data={"username": name, "password": password, "csrf": b.csrf("/login")},
+                        follow_redirects=False)
+
+    for _ in range(m.LOGIN_FAILS):
+        assert "Невірний логін" in attempt("wrong-password").text
+    assert "Забагато невдалих спроб" in attempt("password123").text      # навіть правильний пароль чекає
+    real = m.time.time
+    monkeypatch.setattr(m.time, "time", lambda: real() + m.LOGIN_PAUSE_S + 1)
+    assert attempt("password123").status_code == 303                     # пауза минула

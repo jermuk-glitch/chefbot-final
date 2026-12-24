@@ -67,7 +67,7 @@ def safety_precheck(text: str) -> str | None:
 
 
 # ── 2. Інструменти, прив'язані до користувача ────────────────────────────────
-Allergen = Literal["горіхи", "глютен", "молоко", "яйця", "риба", "морепродукти", "мед"]
+Allergen = Literal["горіхи", "глютен", "молоко", "яйця", "риба", "морепродукти", "мед", "кунжут"]
 Diet = Literal["вегетаріанська", "веганська", "пескетаріанська", "без глютену", "без лактози", "без цукру",
                "низьковуглеводна", "легка", "високобілкова",
                "для діабету", "щадна для печінки", "щадна під час лікування", "біохакінг"]
@@ -82,9 +82,13 @@ def _context(user_id: int):
         return family_of(s, user_id), kitchen.all_recipes(own_recipes_of(s, user_id)), profile_of(s, user_id)
 
 
-def make_tools(user_id: int) -> list:
+def make_tools(user_id: int, done: dict | None = None) -> list:
     """Інструменти одного користувача. user_id «зашитий» у замикання: модель не може
-    прочитати чи змінити дані іншої людини."""
+    прочитати чи змінити дані іншої людини.
+
+    done — що вже записано під час цієї відповіді. Якщо модель впала після запису й запит підхопила
+    наступна, повторна дія повертає перший результат, а не додає продукти вдруге."""
+    done = {} if done is None else done
 
     def search_recipes(query: str = "", ingredients: list[str] | None = None, diets: list[Diet] | None = None) -> str:
         """Шукає страви в базі ChefBot (перевірені рецепти бази + власні рецепти користувача).
@@ -270,7 +274,10 @@ def make_tools(user_id: int) -> list:
         r = kitchen.find_recipe(dish, pool)
         if not r:
             return _dump({"error": "Страви немає в базі.", "items_added": 0})
-        return _dump(add_recipe_to_shopping(user_id, r, servings or None))
+        op = ("add_to_shopping", r["key"], servings or kitchen.base_servings(r))
+        if op not in done:
+            done[op] = add_recipe_to_shopping(user_id, r, servings or None)
+        return _dump(done[op])
 
     def save_family_member(name: str, allergies: list[Allergen] | None = None, vegetarian: bool = False) -> str:
         """Зберігає в профіль родини постійну алергію чи вегетаріанство людини
@@ -460,11 +467,12 @@ def verify_key(api_key: str) -> tuple[str, str]:
     return "unknown", f"Google відповів {r.status_code}. Ключ збережено, спробуйте чат пізніше."
 
 
-def build_agent(user_id: int, api_key: str, model_id: str, context: str, extra: str | None = None) -> Agent:
+def build_agent(user_id: int, api_key: str, model_id: str, context: str, extra: str | None = None,
+                done: dict | None = None) -> Agent:
     return Agent(
         name="ChefBot",
         model=make_model(model_id or DEFAULT_MODEL, api_key),
-        tools=make_tools(user_id),
+        tools=make_tools(user_id, done),
         instructions=INSTRUCTIONS + ([extra] if extra else []),
         additional_context=context,
         add_datetime_to_context=True,
@@ -593,7 +601,9 @@ def _run(agent: Agent, messages: list[Message], user_id: int):
     return out
 
 
-def run_with_chain(user_id, api_key, models, context, messages, extra=None, attempts=None, stage="основний"):
+def run_with_chain(user_id, api_key, models, context, messages, extra=None, attempts=None, stage="основний",
+                   done=None):
+    done = {} if done is None else done   # спільне для всіх моделей ланцюжка
     errors, attempts = [], attempts if attempts is not None else []
     started = time.monotonic()
     for model in models:
@@ -603,7 +613,7 @@ def run_with_chain(user_id, api_key, models, context, messages, extra=None, atte
             break
         t0 = time.monotonic()
         try:
-            out = _run(build_agent(user_id, api_key, model, context, extra), messages, user_id)
+            out = _run(build_agent(user_id, api_key, model, context, extra, done), messages, user_id)
             attempts.append({"stage": stage, "model": model, "ok": True, "seconds": round(time.monotonic() - t0, 2)})
             return out, model
         except Exception as e:
@@ -627,6 +637,12 @@ def token_debug(out) -> dict | None:
     if not m:
         return None
     return {"input": m.input_tokens or 0, "output": m.output_tokens or 0, "total": m.total_tokens or 0}
+
+
+def _done_note(done: dict) -> str:
+    """Відповіді немає, але дія вже сталася: чесно кажемо про це, щоб людина не повторила її."""
+    names = ", ".join(f"«{x['added']}»" for x in done.values())
+    return f"\n\nПродукти для {names} уже додано до списку покупок, повторювати не потрібно." if names else ""
 
 
 def answer(user_id: int, api_key: str, model_id: str, user_text: str, lang: str = "uk") -> Reply:
@@ -662,10 +678,11 @@ def _answer(user_id: int, api_key: str, model_id: str, user_text: str, dbg: dict
                     "назви страв, інгредієнти й кроки з бази перекладай на цю мову, числа й міри — без змін.")
     dbg["history_messages"], dbg["context"] = len(history), context
 
+    done: dict = {}
     try:
         models = model_chain(model_id)
         dbg["chain"] = models
-        out, used_model = run_with_chain(user_id, api_key, models, context, messages, attempts=dbg["attempts"])
+        out, used_model = run_with_chain(user_id, api_key, models, context, messages, attempts=dbg["attempts"], done=done)
         dbg["tools"], dbg["tokens"] = tool_debug(out), token_debug(out)
         text = str(out.content or "").strip() or "Не вдалося сформулювати відповідь. Спробуйте переформулювати запит."
         used = tool_names(out)
@@ -678,7 +695,9 @@ def _answer(user_id: int, api_key: str, model_id: str, user_text: str, dbg: dict
     except AllModelsFailed as e:
         tried = ", ".join(m for m, _ in e.errors)
         last = e.errors[-1][1] if e.errors else ""
-        return Reply(f"{friendly_error(last)}\n\nСпробувано моделі: {tried}.", ["помилка API"], fixed=True, retryable=True)
+        return Reply(f"{friendly_error(last)}\n\nСпробувано моделі: {tried}." + _done_note(done), ["помилка API"],
+                     fixed=True, retryable=not done)
     except Exception as e:
         err = str(e)
-        return Reply(friendly_error(err), ["помилка API"], fixed=True, retryable=not is_auth_error(err))
+        return Reply(friendly_error(err) + _done_note(done), ["помилка API"], fixed=True,
+                     retryable=not done and not is_auth_error(err))
