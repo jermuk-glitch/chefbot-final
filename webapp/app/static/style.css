@@ -1027,3 +1027,29 @@ video.shr-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: b
   :root:not([data-theme="dark"]) .authwrap .authside .card .alert { background: #F6E1D9; color: #7A2E1E; border-color: #E4B9AA; }
   :root:not([data-theme="dark"]) body:has(.authwrap) .foot { background: transparent; color: var(--muted); border-top: 1px solid var(--line); }
 }
+
+/* ══ Розумний холодильник ═════════════════════════════════════════════════ */
+.smartfr { margin-bottom: 22px; }
+.smartfr h2 { font-size: 1.35rem; margin: 0 0 12px; max-width: 34em; }
+.smartfr h3 { font-size: 1.1rem; margin: 0 0 10px; }
+.sf-flash { margin: 0 0 12px; }
+.sf-scan { display: grid; gap: 8px; padding: 14px; border: 1px dashed var(--gold); border-radius: 14px; background: rgba(176,138,74,.06); }
+.sf-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.sf-btns .btn { margin: 0; cursor: pointer; }
+.sf-btns .btn.busy { opacity: .55; pointer-events: none; }
+.sf-wait { margin: 0; color: var(--gold-ink); font-weight: 600; }
+.sf-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 18px; }
+.sf-chips { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.sf-chips li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--card); font-size: .9rem; }
+.sf-chips form { margin: 0; display: inline; }
+.sf-x { border: 0; background: none; color: var(--muted); font-size: 1.05rem; line-height: 1; cursor: pointer; padding: 2px 7px; border-radius: 999px; }
+.sf-x:hover { background: var(--gold-soft); color: var(--ink); }
+.sf-add { display: flex; gap: 8px; margin-top: 8px; } .sf-add input { flex: 1; } .sf-add .btn { margin: 0; }
+.sf-clear { margin-top: 6px; } .sf-clear .link { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; cursor: pointer; }
+.sf-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
+.sf-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sf-in { font-size: .74rem; color: var(--muted); }
+.sf-basics { margin-top: 14px; } .sf-basics summary { cursor: pointer; color: var(--gold-ink); font-weight: 600; }
+.sf-basics form { display: grid; gap: 10px; margin-top: 10px; }
+@media (max-width: 760px) { .sf-cols { grid-template-columns: 1fr; } .smartfr h2 { font-size: 1.15rem; } }

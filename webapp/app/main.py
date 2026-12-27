@@ -14,7 +14,8 @@ from urllib.parse import quote
 
 os.environ.setdefault("AGNO_TELEMETRY", "false")
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -23,7 +24,7 @@ from sqlalchemy import delete, func, select
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import agent as cb_agent
-from . import geo, i18n, importer, prices, kitchen, share, shops
+from . import fridge_scan, geo, i18n, importer, prices, kitchen, share, shops
 from .db import (USER_TABLES, ChatMessage, Favorite, FamilyMember, Household, HouseholdMember, OwnRecipe, RecipeNote,
                  SessionLocal, ShoppingItem, User, household_of, note_of, notes_of, shop_users,
                  family_of, favorites_of, get_or_create_profile, init_db, menu_of, own_recipes_of, prefs_of, profile_of, save_menu,
@@ -1076,8 +1077,20 @@ def fridge_match(have: list[str], pool: list[dict], family: list[dict], profile:
 @app.get("/fridge", response_class=HTMLResponse)
 def fridge_page(request: Request, user: User = Depends(require_user)):
     q = request.query_params
+    with SessionLocal() as s:
+        pr = prefs_of(s, user.id)
+        in_list = {kitchen._nz(i.name) for i in shopping_of(s, user.id) if not i.done}
+    inv = pr.get("fridge_inv") or []
+    basics = pr.get("fridge_basics") or fridge_scan.DEFAULT_BASICS
+    flash = pr.get("fridge_flash")
+    if flash:
+        with SessionLocal.begin() as s:
+            update_prefs(s, user.id, fridge_flash=None)
     have = [h for h in q.getlist("have") if h][:60] + [x.strip() for x in (q.get("extra") or "").split(",") if x.strip()][:10]
-    staples = q.get("staples", "1" if not q else "") == "1"
+    from_inv = False
+    if not have and not q.get("manual") and inv:          # є вміст холодильника — одразу страви з нього
+        have, from_inv = [i["name"] for i in inv][:60], True
+    staples = q.get("staples", "1" if not q or from_inv else "") == "1"
     try:
         max_missing = max(0, min(int(q.get("miss") or 2), 5))
     except ValueError:
@@ -1087,8 +1100,116 @@ def fridge_page(request: Request, user: User = Depends(require_user)):
     if have:
         for nmiss, _, r, got, missing in fridge_match(have, pool, family, profile, staples, max_missing)[:36]:
             results.append({"r": card(r, family, favs, profile), "got": got, "missing": missing})
+    lacking = [{"name": n, "listed": kitchen._nz(n) in in_list} for n in fridge_scan.missing(basics, inv)]
+    api_key, shared = chat_key(user)
+    vocab = set(fridge_scan.vocabulary())
     return render(request, "fridge.html", groups=FRIDGE, have=have, staples=staples, miss=max_missing,
-                  results=results, extra=q.get("extra") or "", back=str(request.url.path) + ("?" + request.url.query if request.url.query else ""))
+                  results=results, extra=q.get("extra") or "", inv=inv, inv_at=pr.get("fridge_at"), basics=basics,
+                  lacking=lacking, flash=flash, from_inv=from_inv, can_scan=bool(api_key), extra_basics=[b for b in basics if b not in vocab],
+                  back=str(request.url.path) + ("?" + request.url.query if request.url.query else ""))
+
+
+def _fridge_flash(user_id: int, kind: str, text: str, **extra) -> None:
+    with SessionLocal.begin() as s:
+        update_prefs(s, user_id, fridge_flash={"kind": kind, "text": text, **extra})
+
+
+@app.post("/fridge/scan")
+async def fridge_scan_photos(request: Request, photos: list[UploadFile] = File(default=[]), replace: str = Form(None),
+                             csrf: str = Form(None), user: User = Depends(require_user)):
+    """Фото холодильника → модель називає продукти → система зводить до словника, зберігає, рахує, чого бракує.
+    Фото не зберігаються."""
+    check_csrf(request, csrf)
+    api_key, shared = chat_key(user)
+    if not api_key:
+        _fridge_flash(user.id, "err", "Щоб сканувати холодильник, додайте ключ Gemini у Налаштуваннях — це безкоштовно.")
+        return redirect("/fridge#smart")
+    today = datetime.now(timezone.utc).date().isoformat()
+    with SessionLocal() as s:
+        pr = prefs_of(s, user.id)
+    used = pr.get("scan_n", 0) if pr.get("scan_day") == today else 0
+    if shared and used >= fridge_scan.SHARED_DAILY_SCANS:
+        _fridge_flash(user.id, "err", f"Зі спільним ключем можна сканувати {fridge_scan.SHARED_DAILY_SCANS} разів на день. "
+                                      "Додайте власний ключ Gemini у Налаштуваннях — і без обмежень.")
+        return redirect("/fridge#smart")
+    try:
+        ready = []
+        for f in [p for p in photos if p and p.filename][:fridge_scan.MAX_PHOTOS]:
+            ready.append(fridge_scan.prepare(await f.read(fridge_scan.MAX_BYTES + 1)))
+        if not ready:
+            raise fridge_scan.ScanError("Додайте хоча б одне фото холодильника.")
+        models = [user.model_id] + [m for m in cb_agent.MODEL_CHAIN if m != user.model_id]
+        found = await run_in_threadpool(fridge_scan.recognize, ready, api_key, models)
+    except fridge_scan.ScanError as e:
+        _fridge_flash(user.id, "err", str(e))
+        return redirect("/fridge#smart")
+    now = datetime.now(timezone.utc).isoformat(timespec="minutes")
+    inv, added = fridge_scan.merge(pr.get("fridge_inv") or [], found, bool(replace), now)
+    with SessionLocal.begin() as s:
+        update_prefs(s, user.id, fridge_inv=inv, fridge_at=now, scan_day=today, scan_n=used + 1)
+    if not found:
+        _fridge_flash(user.id, "err", "На фото не вдалося розпізнати продуктів. Зніміть ближче, при світлі, з відчиненими дверцятами.")
+    else:
+        _fridge_flash(user.id, "ok", f"Розпізнано продуктів: {len(found)}, нових у списку: {len(added)}.", added=added)
+    return redirect("/fridge#smart")
+
+
+@app.post("/fridge/inv")
+def fridge_inventory(request: Request, action: str = Form(...), name: str = Form(""), csrf: str = Form(None),
+                     user: User = Depends(require_user)):
+    """Ручне редагування вмісту холодильника: додати, прибрати, очистити."""
+    check_csrf(request, csrf)
+    with SessionLocal() as s:
+        inv = list(prefs_of(s, user.id).get("fridge_inv") or [])
+    now = datetime.now(timezone.utc).isoformat(timespec="minutes")
+    if action == "add":
+        names = [x.strip() for x in name.split(",") if x.strip()][:10]
+        inv, _ = fridge_scan.merge(inv, [{"name": n} for n in names], False, now)
+        for i in inv:
+            if i.get("at") == now and i.get("src") == "фото":
+                i["src"] = "вручну"
+    elif action == "remove":
+        inv = [i for i in inv if i["name"] != name]
+    elif action == "clear":
+        inv = []
+    with SessionLocal.begin() as s:
+        update_prefs(s, user.id, fridge_inv=inv, fridge_at=now)
+    return redirect("/fridge#smart")
+
+
+@app.post("/fridge/basics")
+async def fridge_basics(request: Request, user: User = Depends(require_user)):
+    """Базовий набір — що людина хоче завжди мати вдома."""
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    chosen = [x for x in form.getlist("basic") if x][:60]
+    chosen += [x.strip().lower() for x in (form.get("more") or "").split(",") if x.strip()][:15]
+    seen, basics = set(), []
+    for b in chosen:
+        if b not in seen:
+            seen.add(b)
+            basics.append(b[:40])
+    with SessionLocal.begin() as s:
+        update_prefs(s, user.id, fridge_basics=basics or None)
+    return redirect("/fridge#smart")
+
+
+@app.post("/fridge/to-shopping")
+async def fridge_to_shopping(request: Request, user: User = Depends(require_user)):
+    """Продукти, яких бракує в холодильнику, — у список покупок (без дублів з тим, що вже в списку)."""
+    form = await request.form()
+    check_csrf(request, form.get("csrf"))
+    names = [x for x in form.getlist("item") if x.strip()][:40]
+    with SessionLocal.begin() as s:
+        listed = {kitchen._nz(i.name) for i in shopping_of(s, user.id) if not i.done}
+        n = 0
+        for nm in names:
+            if kitchen._nz(nm) not in listed:
+                s.add(ShoppingItem(user_id=user.id, name=nm.strip()[:80], qty="", source="холодильник"))
+                listed.add(kitchen._nz(nm))
+                n += 1
+    _fridge_flash(user.id, "ok", f"Додано до списку покупок: {n}." if n else "Усе це вже є у списку покупок.")
+    return redirect("/fridge#smart")
 
 
 # ── Спільна родина: кілька кабінетів, один список покупок ────────────────────

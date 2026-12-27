@@ -1,3 +1,4 @@
+import base64
 import json
 import pathlib
 import re
@@ -1003,3 +1004,80 @@ def test_open_tabs_pick_up_new_version(browser):
     assert browser.c.get("/sw.js").headers["cache-control"] == "no-cache"
     browser.c.get("/lang/de?next=/login")
     assert "Eine neue Version von ChefBot ist verfügbar." in browser.c.get("/login").text
+
+
+# ── Розумний холодильник: фото → продукти → чого бракує → у покупки ─────────
+def _jpeg(color=(200, 180, 150), size=(1600, 1200)):
+    import io as _io
+    from PIL import Image
+    buf = _io.BytesIO()
+    Image.new("RGB", size, color).save(buf, "JPEG", exif=b"Exif\x00\x00GPS-secret")
+    return buf.getvalue()
+
+
+def test_smart_fridge_scan_lacking_and_shopping(browser, monkeypatch):
+    from app import fridge_scan
+    sent = []
+
+    class R:
+        def __init__(self, code, body): self.status_code, self._b = code, body
+        def json(self): return self._b
+
+    def fake_call(model, key, payload):
+        sent.append((model, payload))
+        if model == "gemini-3.5-flash-lite":                      # перша модель недоступна — беремо наступну
+            return R(404, {})
+        items = [{"name": "Молоко", "amount": "пів пляшки"}, {"name": "яйця курячі", "amount": "6 шт"},
+                 {"name": "Помідори черрі"}, {"name": "твердий сир"}, {"name": "кімчі"}]
+        return R(200, {"candidates": [{"content": {"parts": [{"text": json.dumps({"items": items})}]}}]})
+    monkeypatch.setattr(fridge_scan, "_call", fake_call)
+    browser.register(uname())
+    page = browser.c.get("/fridge").text
+    assert "додайте ключ Gemini" in page and "Чого бракує" in page            # без ключа — чесно, вручну можна
+    browser.set_key()
+    tok = browser.csrf("/fridge")
+    assert "Сфотографувати" in browser.c.get("/fridge").text
+    r = browser.c.post("/fridge/scan", data={"csrf": tok}, files=[("photos", ("f.jpg", _jpeg(), "image/jpeg"))],
+                       follow_redirects=False)
+    assert r.status_code == 303
+    model, payload = sent[-1]
+    img = base64.b64decode(payload["contents"][0]["parts"][1]["inline_data"]["data"])
+    assert b"GPS-secret" not in img and max(__import__("PIL.Image", fromlist=["Image"]).open(__import__("io").BytesIO(img)).size) == 1280
+    html = browser.c.get("/fridge").text
+    assert "Розпізнано продуктів: 5, нових у списку: 5." in html
+    for n in ("молоко", "яйця", "помідори", "твердий сир", "кімчі"):           # зведено до словника ChefBot
+        assert f"<span data-notr>{n}</span>" in html
+    assert "Страви з того, що в холодильнику" in html and "Омлет із сиром і помідорами" in html
+    # чого бракує з базового набору: масла й хліба немає, молоко є
+    lack = html.split("Чого бракує")[1].split("Мій базовий набір")[0]
+    assert 'value="вершкове масло"' in lack and 'value="хліб"' in lack and 'value="молоко"' not in lack
+    r = browser.c.post("/fridge/to-shopping", data={"csrf": tok, "item": ["вершкове масло", "хліб"]})
+    shop = browser.c.get("/shopping").text
+    assert "вершкове масло" in shop and "хліб" in shop
+    assert "уже в покупках" in browser.c.get("/fridge").text
+    assert "Усе це вже є у списку покупок." in browser.c.post("/fridge/to-shopping", data={"csrf": tok, "item": ["хліб"]}).text
+    # ручне редагування й власний базовий набір
+    browser.c.post("/fridge/inv", data={"csrf": tok, "action": "remove", "name": "кімчі"})
+    browser.c.post("/fridge/inv", data={"csrf": tok, "action": "add", "name": "кефір, Шпинат"})
+    html = browser.c.get("/fridge").text
+    assert "<span data-notr>кімчі</span>" not in html and "<span data-notr>кефір</span>" in html and "<span data-notr>шпинат</span>" in html
+    browser.c.post("/fridge/basics", data={"csrf": tok, "basic": ["молоко", "кефір"], "more": "рікота"})
+    lack = browser.c.get("/fridge").text.split("Чого бракує")[1].split("Мій базовий набір")[0]
+    assert 'value="рікота"' in lack and 'value="хліб"' not in lack
+    # ключ не підходить — чесне повідомлення, вміст не зіпсовано
+    monkeypatch.setattr(fridge_scan, "_call", lambda *a: R(403, {}))
+    html = browser.c.post("/fridge/scan", data={"csrf": tok, "replace": "1"}, files=[("photos", ("f.jpg", _jpeg(), "image/jpeg"))]).text
+    assert "Ключ Gemini не підходить" in html and "<span data-notr>кефір</span>" in html
+    # не фото
+    assert "Це не схоже на фото" in browser.c.post("/fridge/scan", data={"csrf": tok},
+                                                  files=[("photos", ("x.jpg", b"not an image", "image/jpeg"))]).text
+
+
+def test_fridge_canonical_names():
+    from app import fridge_scan as fs
+    v = fs.vocabulary()
+    assert fs.canonical("Помідори черрі", v) == "помідори"
+    assert fs.canonical("яйця курячі", v) == "яйця"
+    assert fs.canonical("Сир твердий «Гауда»", v) in ("твердий сир", "сир")
+    assert fs.canonical("кімчі", v) == "кімчі"
+    assert fs.missing(["молоко", "хліб"], [{"name": "молоко"}]) == ["хліб"]

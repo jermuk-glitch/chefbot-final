@@ -5,7 +5,76 @@
   <div><p class="eyebrow">Рецепти · з того, що є вдома</p><h1>Що є в <em>холодильнику?</em></h1></div>
   <a class="btn ghost" href="/recipes">← Усі рецепти</a>
 </div>
+<section class="card smartfr" id="smart">
+  <div class="sf-head">
+    <div><p class="eyebrow">Розумний холодильник</p>
+      <h2>Сфотографуйте холодильник — ChefBot запише, що є, і підкаже, чого бракує</h2></div>
+  </div>
+  {% if flash %}<p class="{{ 'ok' if flash.kind == 'ok' else 'alert' }} sf-flash">{{ flash.text }}{% if flash.added %} <span data-notr>{{ flash.added|join(', ') }}</span>{% endif %}</p>{% endif %}
+  {% if can_scan %}
+  <form method="post" action="/fridge/scan" enctype="multipart/form-data" class="sf-scan" id="sfScan">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="sf-btns">
+      <label class="btn sf-cam">📷 Сфотографувати<input type="file" name="photos" accept="image/*" capture="environment" hidden></label>
+      <label class="btn ghost sf-gal">🖼 Обрати фото<input type="file" name="photos" accept="image/*" multiple hidden></label>
+    </div>
+    <label class="check small"><input type="checkbox" name="replace" value="1" {{ 'checked' if inv }}> Замінити записане (холодильник змінився)</label>
+    <p class="muted small">До 3 фото: полиці, дверцята, морозилка. Розпізнає Gemini; фото не зберігаємо — вони зменшуються на телефоні, геомітка прибирається, після розпізнавання фото зникають.</p>
+    <p class="sf-wait" id="sfWait" hidden>Розглядаю полиці… це займає 5–15 секунд.</p>
+  </form>
+  {% else %}
+  <p class="muted">Щоб сканувати холодильник, додайте ключ Gemini у <a href="/settings">Налаштуваннях</a> — це безкоштовно. А поки можна записати продукти вручну.</p>
+  {% endif %}
+
+  <div class="sf-cols">
+    <div class="sf-inv">
+      <h3>У холодильнику{% if inv %} · {{ inv|length }}{% endif %}</h3>
+      {% if inv %}
+      <ul class="sf-chips">{% for i in inv %}
+        <li><span data-notr>{{ i.name }}</span>{% if i.amount %} <small class="muted" data-notr>{{ i.amount }}</small>{% endif %}
+          <form method="post" action="/fridge/inv"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="remove"><input type="hidden" name="name" value="{{ i.name }}"><button class="sf-x" aria-label="Прибрати" title="Прибрати">×</button></form></li>
+      {% endfor %}</ul>
+      {% if inv_at %}<p class="muted small">Оновлено: {{ inv_at.replace('T', ' ')[:16] }} UTC</p>{% endif %}
+      {% else %}<p class="muted small">Поки порожньо. Сфотографуйте холодильник або допишіть продукти.</p>{% endif %}
+      <form method="post" action="/fridge/inv" class="sf-add">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
+        <input name="name" placeholder="Дописати: кефір, шпинат" data-notr aria-label="Дописати продукт"><button class="btn ghost">Додати</button>
+      </form>
+      {% if inv %}<form method="post" action="/fridge/inv" class="sf-clear"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="clear"><button class="link small">Очистити холодильник</button></form>{% endif %}
+    </div>
+
+    <div class="sf-miss">
+      <h3>Чого бракує</h3>
+      {% if lacking %}
+      <form method="post" action="/fridge/to-shopping">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <ul class="sf-list">{% for m in lacking %}
+          <li><label class="check"><input type="checkbox" name="item" value="{{ m.name }}" {{ '' if m.listed else 'checked' }}> <span data-notr>{{ m.name }}</span></label>{% if m.listed %}<span class="sf-in">уже в покупках</span>{% endif %}</li>
+        {% endfor %}</ul>
+        <button class="btn">🛒 Додати до покупок</button>
+      </form>
+      {% else %}<p class="okc">✓ Усе з базового набору є вдома.</p>{% endif %}
+      <details class="sf-basics">
+        <summary>Мій базовий набір · {{ basics|length }}</summary>
+        <form method="post" action="/fridge/basics">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <p class="muted small">Позначте, що завжди має бути вдома, — ChefBot порівнюватиме з цим вміст холодильника.</p>
+          {% for g, items in groups.items() %}
+          <fieldset class="fr-group"><legend>{{ g }}</legend>
+            <div class="fr-chips">{% for it in items %}<label class="fr-chip"><input type="checkbox" name="basic" value="{{ it }}" {{ 'checked' if it in basics }}><span>{{ it }}</span></label>{% endfor %}</div>
+          </fieldset>
+          {% endfor %}
+          <label class="fr-extra">Ще (через кому)<input name="more" value="{{ extra_basics|join(', ') }}" data-notr placeholder="наприклад: рікота, кус-кус"></label>
+          <button class="btn ghost">Зберегти набір</button>
+        </form>
+      </details>
+    </div>
+  </div>
+</section>
+
+{% if from_inv %}<p class="eyebrow" style="margin-top:26px">Страви з того, що в холодильнику</p>{% endif %}
 <form method="get" action="/fridge" class="card fridge" id="fridgeForm">
+  <input type="hidden" name="manual" value="1">
   <p class="muted small">Позначте продукти, які є вдома, — ChefBot покаже страви, де бракує найменше. Алергії й дієти родини враховано.</p>
   {% for g, items in groups.items() %}
   <fieldset class="fr-group"><legend>{{ g }}</legend>
@@ -37,6 +106,22 @@
   {% endif %}
 {% endif %}
 <script>
+(function(){var f=document.getElementById('sfScan');if(!f)return;var w=document.getElementById('sfWait');
+  function shrink(file){return new Promise(function(res){var u=URL.createObjectURL(file),im=new Image();
+    im.onload=function(){var k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');
+      c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+      URL.revokeObjectURL(u);c.toBlob(function(b){res(b||file)},'image/jpeg',.82)};
+    im.onerror=function(){URL.revokeObjectURL(u);res(file)};im.src=u;});}
+  f.querySelectorAll('input[type=file]').forEach(function(inp){inp.addEventListener('change',function(){
+    var files=[].slice.call(inp.files||[],0,3);if(!files.length)return;w.hidden=false;
+    f.querySelectorAll('.btn').forEach(function(b){b.classList.add('busy')});
+    Promise.all(files.map(shrink)).then(function(blobs){var fd=new FormData();
+      fd.append('csrf',f.querySelector('[name=csrf]').value);if(f.querySelector('[name=replace]').checked)fd.append('replace','1');
+      blobs.forEach(function(b,i){fd.append('photos',b,'fridge'+i+'.jpg')});
+      return fetch('/fridge/scan',{method:'POST',body:fd,credentials:'same-origin',redirect:'manual'});
+    }).then(function(){location.assign('/fridge?scanned='+Date.now()+'#smart')}).catch(function(){f.submit()});
+  })});
+})();
 (function(){var f=document.getElementById('fridgeForm'), c=document.getElementById('frCount');
   f.addEventListener('change',function(){var n=f.querySelectorAll('input[name=have]:checked').length; c.textContent=n?T('Обрано: {0}', n):'';});})();
 </script>
