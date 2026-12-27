@@ -25,6 +25,7 @@ SEARCH_TTL = 3600
 MAX_ITEMS = 25
 MAX_STORES = 5
 MAX_KM = 40
+FAR_KM = 150     # немає магазинів поруч — показуємо найближчі в межах 150 км і чесно пишемо відстань
 
 # Мережі з продуктами (алкомаркети, зоо, аптеки й косметика не потрібні для кухні).
 SKIP_CHAINS = {"winetime", "okwine", "alcohub", "masterzoo", "biotus", "cosmos", "grono", "onde"}
@@ -194,10 +195,12 @@ def search(store_id: str, query: str) -> dict | None:
 
 def compare(items: list[dict], lat: float, lng: float) -> dict:
     """items: [{"name", "qty"}]. Повертає магазини поруч, пропозиції по кожному продукту й підсумки."""
-    stores = nearest(lat, lng)
+    stores, far = nearest(lat, lng), False
+    if not stores:
+        stores, far = nearest(lat, lng, max_km=FAR_KM), True
     items = [i for i in items if clean_query(i["name"])][:MAX_ITEMS]
     if not stores or not items:
-        return {"stores": stores, "rows": [], "best": None}
+        return {"stores": stores, "rows": [], "best": None, "far": far}
     jobs = [(s["id"], clean_query(i["name"])) for i in items for s in stores]
     with ThreadPoolExecutor(max_workers=8) as ex:
         found = dict(zip(jobs, ex.map(lambda j: search(*j), jobs)))
@@ -217,7 +220,7 @@ def compare(items: list[dict], lat: float, lng: float) -> dict:
     # (Суму цінників не можна чесно назвати «вартістю кошика»: ціни бувають за кг і за штуку.)
     ranked = sorted((s for s in stores if s["found"]), key=lambda s: (-s["found"], -s["cheapest_count"], s["total"]))
     best = ranked[0]["id"] if ranked else None
-    return {"stores": stores, "rows": rows, "best": best}
+    return {"stores": stores, "rows": rows, "best": best, "far": far}
 
 
 def snapshot(result: dict) -> dict:

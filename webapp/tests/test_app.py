@@ -718,7 +718,7 @@ def test_prices_page_compares_and_monitors(browser, fake_catalog):
 def test_prices_errors_are_honest(browser, fake_catalog, monkeypatch):
     browser.register(uname())
     tok = browser.csrf("/shopping")
-    assert "оберіть місто" in browser.c.post("/prices", data={"csrf": tok}).text
+    assert "знайдіть своє місто чи село" in browser.c.post("/prices", data={"csrf": tok}).text
     assert "Список покупок порожній" in browser.c.post("/prices", data={"csrf": tok, "city": "lviv"}).text
     browser.c.post("/shopping/add", data={"csrf": tok, "name": "Цибуля", "qty": "1"})
     def boom(*a, **k):
@@ -726,6 +726,53 @@ def test_prices_errors_are_honest(browser, fake_catalog, monkeypatch):
     monkeypatch.setattr(fake_catalog, "_get", boom)
     fake_catalog._cache.clear()
     assert "не відповідають" in browser.c.post("/prices", data={"csrf": tok, "city": "lviv"}).text
+
+
+PHOTON = {"features": [
+    {"geometry": {"coordinates": [25.14, 50.09]}, "properties": {"osm_key": "place", "osm_value": "town", "name": "Броди",
+     "county": "Золочівський район", "state": "Львівська область", "country": "Україна", "countrycode": "UA"}},
+    {"geometry": {"coordinates": [24.95, 49.92]}, "properties": {"osm_key": "place", "osm_value": "hamlet", "name": "Бродки",
+     "state": "Львівська область", "country": "Україна", "countrycode": "UA"}},
+    {"geometry": {"coordinates": [25.1, 50.1]}, "properties": {"osm_key": "highway", "osm_value": "bus_stop", "name": "Броди АС"}},
+    {"geometry": {"coordinates": [11.09, 47.49]}, "properties": {"osm_key": "place", "osm_value": "village", "name": "Grainau",
+     "county": "Garmisch-Partenkirchen", "state": "Bayern", "country": "Deutschland", "countrycode": "DE"}},
+]}
+
+
+def test_any_place_search_and_prices_for_villages_and_abroad(browser, fake_catalog, monkeypatch):
+    from app import geo
+    geo._cache.clear()
+    calls = []
+
+    class R:
+        def raise_for_status(self): pass
+        def json(self): return PHOTON
+    monkeypatch.setattr(geo.httpx, "get", lambda url, params=None, **k: calls.append(params) or R())
+    browser.register(uname())
+    d = browser.c.get("/api/places", params={"q": "Броди"}).json()["places"]
+    assert [p["name"] for p in d] == ["Броди", "Бродки", "Grainau"]               # зупинку відкинуто, лише населені пункти
+    assert d[0]["label"] == "Броди, Золочівський район, Львівська область, Україна" and d[1]["kind"] == "селище"
+    assert ("osm_tag", "place") in calls[0] and all(k != "lang" for k, _ in calls[0])   # українською — місцеві назви
+    tok = browser.csrf("/shopping")
+    browser.c.post("/shopping/add", data={"csrf": tok, "name": "Цибуля", "qty": "1"})
+    # село за 30 км від Львова — звичайні магазини поруч
+    t = browser.c.post("/prices", data={"csrf": tok, "place_lat": "49.70", "place_lng": "24.40",
+                                        "place_label": "Бібрка, Львівська область, Україна", "remember": "1"}).text
+    assert "Найвигідніше для списку" in t and "Бібрка" in t and "показано найближчі" not in t
+    # Броди: найближчі магазини далі за 40 км — показуємо їх і чесно пишемо відстань
+    t = browser.c.post("/prices", data={"csrf": tok, "place_lat": "50.09", "place_lng": "25.14", "place_label": "Броди"}).text
+    assert "показано найближчі" in t and "NOVUS" in t
+    # Баварія: магазинів з онлайн-цінами немає, але місце запам'ятали
+    t = browser.c.post("/prices", data={"csrf": tok, "place_lat": "47.49", "place_lng": "11.09",
+                                        "place_label": "Grainau, Bayern, Deutschland"}).text
+    assert "лише в українських супермаркетах" in t and "Місце: <b>Grainau, Bayern, Deutschland</b>" in t
+    # геокодер недоступний — лишаються великі міста України
+    def down(*a, **k):
+        raise RuntimeError("offline")
+    monkeypatch.setattr(geo.httpx, "get", down)
+    geo._cache.clear()
+    r = browser.c.get("/api/places", params={"q": "Льв"}).json()
+    assert r["offline"] and r["places"][0]["name"] == "Львів"
 
 
 # ── Мови інтерфейсу: англійська, французька, італійська, німецька ─────────────

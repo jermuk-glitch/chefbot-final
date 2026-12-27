@@ -23,7 +23,7 @@ from sqlalchemy import delete, func, select
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import agent as cb_agent
-from . import i18n, importer, prices, kitchen, share
+from . import geo, i18n, importer, prices, kitchen, share
 from .db import (USER_TABLES, ChatMessage, Favorite, FamilyMember, Household, HouseholdMember, OwnRecipe, RecipeNote,
                  SessionLocal, ShoppingItem, User, household_of, note_of, notes_of, shop_users,
                  family_of, favorites_of, get_or_create_profile, init_db, menu_of, own_recipes_of, prefs_of, profile_of, save_menu,
@@ -797,18 +797,51 @@ def menu_clear(request: Request, csrf: str = Form(None), user: User = Depends(re
 
 
 # ── Покупки ──────────────────────────────────────────────────────────────────
-def _price_location(request_lat, request_lng, city, saved: dict) -> dict | None:
-    """Звідки рахувати відстань: свіжі координати з браузера → обране місто → збережене раніше."""
+def _price_location(request_lat, request_lng, city, saved: dict, place_lat="", place_lng="", place_label="") -> dict | None:
+    """Звідки рахувати відстань: свіжі координати з браузера → населений пункт з пошуку → велике місто → збережене."""
     try:
         lat, lng = float(request_lat), float(request_lng)
         if -90 <= lat <= 90 and -180 <= lng <= 180:
             return {"lat": round(lat, 2), "lng": round(lng, 2), "label": "поруч зі мною"}
     except (TypeError, ValueError):
         pass
+    try:   # будь-яке місто чи село (Україна або інша країна), обране в пошуку
+        lat, lng = float(place_lat), float(place_lng)
+        label = " ".join((place_label or "").split())[:120]
+        if label and -90 <= lat <= 90 and -180 <= lng <= 180:
+            return {"lat": round(lat, 3), "lng": round(lng, 3), "label": label, "place": True}
+    except (TypeError, ValueError):
+        pass
     if city in prices.CITIES:
         name, lat, lng = prices.CITIES[city]
         return {"lat": lat, "lng": lng, "label": name, "city": city}
     return saved.get("loc")
+
+
+_place_hits: dict[int, list[float]] = {}
+
+
+@app.get("/api/places")
+def api_places(request: Request, q: str = "", user: User = Depends(require_user)):
+    """Підказки населених пунктів для поля «Місто чи село»: будь-яка країна, від мегаполіса до хутора."""
+    now = time.time()
+    hits = [t for t in _place_hits.get(user.id, []) if now - t < 60]
+    if len(hits) >= 60:                       # не більше 60 запитів на хвилину від однієї людини
+        return jresp(request, {"places": [], "error": "Забагато запитів — зачекайте хвилину."}, status_code=429)
+    _place_hits[user.id] = hits + [now]
+    q = " ".join(q.split())[:80]
+    local = [{"name": c[0], "label": f"{c[0]}, Україна", "country": "Україна", "cc": "UA", "kind": "місто",
+              "lat": c[1], "lng": c[2]} for c in prices.CITIES.values() if q and c[0].lower().startswith(q.lower())]
+    try:
+        with SessionLocal() as s:
+            saved = (prefs_of(s, user.id).get("loc") or {})
+        near = (saved["lat"], saved["lng"]) if saved.get("lat") is not None else None
+        lang = get_lang(request)
+        places = [dict(p, kind=i18n.tr(p["kind"], lang)) for p in geo.search(q, lang, near)]
+    except Exception as e:  # геокодер недоступний — лишаються великі міста України з власного списку
+        print(f"[ChefBot] places: {type(e).__name__}: {e}")
+        return {"places": local, "offline": True}
+    return {"places": places or local}
 
 
 @app.get("/prices", response_class=HTMLResponse)
@@ -822,16 +855,17 @@ def prices_page(request: Request, user: User = Depends(require_user)):
 
 @app.post("/prices", response_class=HTMLResponse)
 def prices_check(request: Request, lat: str = Form(""), lng: str = Form(""), city: str = Form(""),
+                 place_lat: str = Form(""), place_lng: str = Form(""), place_label: str = Form(""),
                  remember: str = Form(None), csrf: str = Form(None), user: User = Depends(require_user)):
     """Ціни й наявність продуктів зі списку покупок у найближчих магазинах + що змінилося з минулої перевірки."""
     check_csrf(request, csrf)
     with SessionLocal() as s:
         pr = prefs_of(s, user.id)
         items = [{"name": i.name, "qty": i.qty} for i in shopping_of(s, user.id) if not i.done]
-    loc = _price_location(lat, lng, city, pr)
+    loc = _price_location(lat, lng, city, pr, place_lat, place_lng, place_label)
     ctx = dict(loc=loc, cities=prices.CITIES, items_count=len(items), checked=pr.get("price_at"))
     if not loc:
-        return render(request, "prices.html", result=None, error="Дозвольте визначити місце або оберіть місто.", **ctx)
+        return render(request, "prices.html", result=None, error="Дозвольте визначити місце або знайдіть своє місто чи село.", **ctx)
     if not items:
         return render(request, "prices.html", result=None, error="Список покупок порожній — спершу додайте продукти.", **ctx)
     try:
@@ -841,8 +875,13 @@ def prices_check(request: Request, lat: str = Form(""), lng: str = Form(""), cit
         return render(request, "prices.html", result=None,
                       error="Каталоги магазинів зараз не відповідають. Спробуйте за кілька хвилин.", **ctx)
     if not result["stores"]:
-        return render(request, "prices.html", result=None, error=f"У радіусі {prices.MAX_KM} км немає магазинів, "
-                      "що публікують ціни онлайн. Оберіть найближче велике місто.", **ctx)
+        if remember or pr.get("loc"):          # місце запам'ятовуємо навіть без магазинів — для меню й наступних перевірок
+            with SessionLocal.begin() as s:
+                update_prefs(s, user.id, loc=loc)
+            ctx["loc"] = loc
+        return render(request, "prices.html", result=None, error=f"Поруч (до {prices.FAR_KM} км) немає "
+                      "магазинів, що публікують ціни онлайн. Поки що такі ціни є лише в українських супермаркетах "
+                      "на платформі zakaz.ua — для інших країн додамо, щойно знайдемо відкриті каталоги.", **ctx)
     prices.with_changes(result, pr.get("price_snap"))
     stamp = datetime.now(timezone.utc).isoformat(timespec="minutes")
     with SessionLocal.begin() as s:

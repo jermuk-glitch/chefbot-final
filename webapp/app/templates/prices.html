@@ -12,12 +12,16 @@
     <div class="pr-row">
       <button type="button" class="btn" id="pr-geo">📍 Визначити, де я</button>
       <span class="muted small">або</span>
-      <select name="city" id="pr-city" aria-label="Місто">
-        <option value="">оберіть місто</option>
-        {% for k, c in cities.items() %}<option value="{{ k }}" {{ 'selected' if loc and loc.city == k }}>{{ c[0] }}</option>{% endfor %}
-      </select>
+      <div class="pr-place">
+        <input type="search" id="pr-q" class="pr-q" placeholder="Місто, містечко чи село — у будь-якій країні" autocomplete="off"
+               role="combobox" aria-autocomplete="list" aria-controls="pr-sug" aria-expanded="false" aria-label="Населений пункт"
+               value="{{ loc.label if loc and (loc.place or loc.city) }}" data-notr>
+        <ul id="pr-sug" class="pr-sug" role="listbox" hidden></ul>
+      </div>
+      <input type="hidden" name="place_lat" id="pr-plat"><input type="hidden" name="place_lng" id="pr-plng"><input type="hidden" name="place_label" id="pr-plabel">
       <button class="btn ghost" id="pr-go">Перевірити ціни</button>
     </div>
+    <p class="muted small pr-hint">Будь-який населений пункт — від Києва до хутора на Поліссі, від Мюнхена до гірського села в Тіролі. Назви й координати — © учасники OpenStreetMap.</p>
     <label class="remember small"><input type="checkbox" name="remember" value="1" {{ 'checked' if loc }}> Запам'ятати місце — далі перевіряти в один клік (зберігаємо лише район, з точністю до ~1 км)</label>
     <p class="muted small pr-meta">
       {% if loc %}Місце: <b>{{ loc.label }}</b>. {% endif %}
@@ -31,6 +35,7 @@
 
 {% if result %}
 {% set S = result.stores %}
+{% if result.far %}<p class="shared-note">Поруч із «<span data-notr>{{ loc.label }}</span>» магазинів з онлайн-цінами немає — показано найближчі, до {{ S[-1].km }} км.</p>{% endif %}
 <section class="pr-stores">
   {% for st in S %}
   <article class="card pr-store {{ 'best' if st.id == result.best }}">
@@ -73,16 +78,53 @@
 
 <script>
 (function(){
-  var f=document.getElementById('prform'), g=document.getElementById('pr-geo'), lat=document.getElementById('pr-lat'), lng=document.getElementById('pr-lng'), city=document.getElementById('pr-city'), ld=document.getElementById('pr-loading');
-  f.addEventListener('submit', function(){ ld.hidden=false; });
-  city.addEventListener('change', function(){ lat.value=''; lng.value=''; });
+  var f=document.getElementById('prform'), g=document.getElementById('pr-geo'), lat=document.getElementById('pr-lat'), lng=document.getElementById('pr-lng'), ld=document.getElementById('pr-loading');
+  var q=document.getElementById('pr-q'), box=document.getElementById('pr-sug'), plat=document.getElementById('pr-plat'), plng=document.getElementById('pr-plng'), plabel=document.getElementById('pr-plabel');
+  var items=[], active=-1, timer=null, seq=0, typed=false;
+  function close(){ box.hidden=true; q.setAttribute('aria-expanded','false'); active=-1; }
+  function pick(p){
+    q.value=p.label; plat.value=p.lat; plng.value=p.lng; plabel.value=p.label; lat.value=''; lng.value=''; typed=false; close();
+  }
+  function paint(){
+    box.innerHTML='';
+    if(!items.length){ var e=document.createElement('li'); e.className='pr-empty'; e.textContent=T('Нічого не знайдено — спробуйте іншу назву'); box.appendChild(e); }
+    items.forEach(function(p,i){
+      var li=document.createElement('li'); li.setAttribute('role','option'); li.id='pr-o'+i; li.className=i===active?'on':'';
+      var b=document.createElement('b'); b.textContent=p.name; li.appendChild(b);
+      var sm=document.createElement('span'); sm.textContent=p.label.slice(p.name.length).replace(/^,\s*/,'')+(p.kind?' · '+p.kind:''); li.appendChild(sm);
+      li.addEventListener('mousedown',function(ev){ ev.preventDefault(); pick(p); });
+      box.appendChild(li);
+    });
+    box.hidden=false; q.setAttribute('aria-expanded','true');
+    if(active>=0) q.setAttribute('aria-activedescendant','pr-o'+active); else q.removeAttribute('aria-activedescendant');
+  }
+  function search(){
+    var v=q.value.trim(); if(v.length<2){ close(); return; }
+    var my=++seq;
+    fetch('/api/places?q='+encodeURIComponent(v),{headers:{'Accept':'application/json'}}).then(function(r){return r.json();}).then(function(d){
+      if(my!==seq) return; items=d.places||[]; active=items.length?0:-1; paint();
+    }).catch(function(){ if(my===seq){ items=[]; paint(); } });
+  }
+  q.addEventListener('input',function(){ typed=true; plat.value=''; plng.value=''; plabel.value=''; clearTimeout(timer); timer=setTimeout(search,280); });
+  q.addEventListener('keydown',function(e){
+    if(box.hidden) return;
+    if(e.key==='ArrowDown'){ e.preventDefault(); active=Math.min(items.length-1,active+1); paint(); }
+    else if(e.key==='ArrowUp'){ e.preventDefault(); active=Math.max(0,active-1); paint(); }
+    else if(e.key==='Enter' && active>=0){ e.preventDefault(); pick(items[active]); }
+    else if(e.key==='Escape'){ close(); }
+  });
+  q.addEventListener('blur',function(){ setTimeout(close,150); });
+  f.addEventListener('submit', function(e){
+    if(typed && !plat.value){ if(items.length){ pick(items[0]); } else { e.preventDefault(); q.focus(); search(); return; } }
+    ld.hidden=false;
+  });
   g.addEventListener('click', function(){
-    if(!navigator.geolocation){ g.textContent=T('Геолокація недоступна — оберіть місто'); return; }
+    if(!navigator.geolocation){ g.textContent=T('Геолокація недоступна — знайдіть місто чи село'); return; }
     g.disabled=true; g.textContent=T('Визначаю…');
     navigator.geolocation.getCurrentPosition(function(p){
-      lat.value=p.coords.latitude.toFixed(3); lng.value=p.coords.longitude.toFixed(3); city.value='';
+      lat.value=p.coords.latitude.toFixed(3); lng.value=p.coords.longitude.toFixed(3); plat.value=''; plng.value='';
       ld.hidden=false; f.submit();
-    }, function(){ g.disabled=false; g.textContent=T('📍 Спробувати ще раз'); ld.hidden=false; ld.textContent=T('Не вдалося визначити місце (доступ до геолокації вимкнено?). Оберіть місто зі списку.'); },
+    }, function(){ g.disabled=false; g.textContent=T('📍 Спробувати ще раз'); ld.hidden=false; ld.textContent=T('Не вдалося визначити місце (доступ до геолокації вимкнено?). Знайдіть своє місто чи село в полі пошуку.'); },
     {enableHighAccuracy:false, timeout:10000, maximumAge:600000});
   });
 })();

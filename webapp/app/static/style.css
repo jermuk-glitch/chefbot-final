@@ -868,3 +868,17 @@ video.shr-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: b
 .cm.has-vid .cm-step { flex: 0 1 auto; margin: 18px auto; font-size: clamp(1.2rem, 2.6vw, 1.8rem); }
 .cm.has-vid { overflow-y: auto; }
 @media (prefers-reduced-motion: reduce) { .cm-vid { display: none; } }
+
+/* ══ Будь-який населений пункт: пошук з підказками ══════════════════════════ */
+.pr-place { position: relative; flex: 1 1 320px; min-width: 240px; }
+.pr-place .pr-q { width: 100%; margin: 0; }
+.pr-sug { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none;
+  background: var(--card, #fffdf9); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 34px -18px rgba(0,0,0,.35);
+  max-height: 320px; overflow-y: auto; }
+:root[data-theme="dark"] .pr-sug { background: #1C1916; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pr-sug { background: #1C1916; } }
+.pr-sug li { padding: 8px 12px; border-radius: 8px; cursor: pointer; display: flex; flex-direction: column; line-height: 1.3; }
+.pr-sug li span { font-size: .82rem; color: var(--muted); }
+.pr-sug li.on, .pr-sug li:hover { background: var(--gold-soft, rgba(201,168,76,.15)); }
+.pr-sug li.pr-empty { cursor: default; color: var(--muted); font-size: .9rem; }
+.pr-hint { margin: .5rem 0 0; }
