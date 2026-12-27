@@ -915,3 +915,50 @@ video.shr-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: b
 .upd .btn { margin: 0; padding: .4rem .9rem; background: #c9a84c; color: #1c1a17; border: 0; }
 .upd-x { background: none; border: 0; color: inherit; font-size: 1.3rem; line-height: 1; cursor: pointer; opacity: .7; }
 @media (max-width: 760px) { .upd { bottom: 78px; } }
+
+/* ══ Вхід на телефоні: фото ресторану — фон на весь екран, картка входу лежить на ньому ══ */
+@media (max-width: 900px) {
+  .authwrap { position: relative; isolation: isolate; display: block; min-height: calc(100svh - 58px); overflow: hidden;
+    background: #0d0b09; padding-bottom: 28px; }
+  .authwrap::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: min(78svh, 720px); z-index: -2;
+    background: url(/static/img/cover.jpg) 64% 78% / cover no-repeat; }
+  .authwrap::after { content: ""; position: absolute; inset: 0; z-index: -1;
+    background: linear-gradient(180deg, rgba(8,6,5,.38) 0%, rgba(8,6,5,.12) 30%, rgba(8,6,5,.35) 52%, #0d0b09 min(78svh, 720px)); }
+  .authhero { background: none; min-height: 0; padding: 34px 24px 6px; -webkit-mask-image: none; mask-image: none; }
+  .authhero::before { display: none; }
+  .authhero h1 { font-size: 2.35rem; text-shadow: 0 2px 18px rgba(0,0,0,.45); }
+  .authside { padding: 18px 16px 8px; }
+  .authside .card { background: rgba(253,250,244,.93); -webkit-backdrop-filter: blur(14px) saturate(1.1); backdrop-filter: blur(14px) saturate(1.1);
+    border: 1px solid rgba(201,168,76,.35); box-shadow: 0 18px 50px rgba(0,0,0,.45); border-radius: 22px; }
+  [data-theme="dark"] .authside .card { background: rgba(28,25,22,.88); }
+  .authwrap + .foot, .authwrap ~ .foot { margin-top: 0; }
+}
+@media (max-width: 900px) {
+  body:has(.authwrap) .foot { background: #0d0b09; color: rgba(226,215,197,.55); border-top: 1px solid rgba(201,168,76,.18); }
+}
+/* Вхід на телефоні: менші літери, компактна картка — щоб стіл і сервірування лишалися на виду */
+@media (max-width: 900px) {
+  .authhero { padding: 22px 22px 0; }
+  .authhero .eyebrow, .authhero .kicker { font-size: .62rem; letter-spacing: .22em; }
+  .authhero h1 { font-size: 1.55rem; line-height: 1.12; margin: 6px 0 8px; }
+  .authhero p.auth-lead { font-size: .74rem; line-height: 1.45; max-width: 30em; color: rgba(226,215,197,.8); }
+  .authside { padding: clamp(150px, 30svh, 260px) 18px 8px; }
+  .authside .card { padding: 18px 18px 16px; max-width: 360px; margin: 0 auto; background: rgba(253,250,244,.86); }
+  [data-theme="dark"] .authside .card { background: rgba(24,21,18,.8); }
+  .authside .card h2, .authside .card h1 { font-size: 1.25rem; margin: 2px 0 10px; }
+  .authside .card .eyebrow, .authside .card .kicker { font-size: .6rem; }
+  .authside .card label, .authside .card p, .authside .card a, .authside .card .small { font-size: .8rem; }
+  .authside .card input[type=text], .authside .card input[type=password], .authside .card input:not([type]) { padding: .55rem .75rem; font-size: 16px; margin-bottom: 8px; }
+  .authside .card .btn { padding: .6rem 1rem; font-size: .92rem; }
+  .authside .card .remember + p, .authside .card .hint { font-size: .72rem; line-height: 1.4; }
+}
+@media (max-width: 900px) {
+  .authside .card .remember-note { font-size: .7rem; line-height: 1.4; margin: 2px 0 10px; }
+  .authside .card p.muted.small { margin: 6px 0; }
+  .authside .card .remember { font-size: .8rem; margin: 4px 0; }
+}
+@media (max-width: 900px) {
+  .authside .card.form { gap: 8px; }
+  .authside .card label { gap: 4px; }
+  .authside .card h2 { font-size: 1.15rem; margin: 0 0 4px; }
+}
