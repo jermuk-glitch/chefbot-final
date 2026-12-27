@@ -23,7 +23,7 @@ from sqlalchemy import delete, func, select
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import agent as cb_agent
-from . import geo, i18n, importer, prices, kitchen, share
+from . import geo, i18n, importer, prices, kitchen, share, shops
 from .db import (USER_TABLES, ChatMessage, Favorite, FamilyMember, Household, HouseholdMember, OwnRecipe, RecipeNote,
                  SessionLocal, ShoppingItem, User, household_of, note_of, notes_of, shop_users,
                  family_of, favorites_of, get_or_create_profile, init_db, menu_of, own_recipes_of, prefs_of, profile_of, save_menu,
@@ -849,48 +849,68 @@ def prices_page(request: Request, user: User = Depends(require_user)):
     with SessionLocal() as s:
         pr = prefs_of(s, user.id)
         n = len([i for i in shopping_of(s, user.id) if not i.done])
-    return render(request, "prices.html", loc=pr.get("loc"), cities=prices.CITIES, result=None, error=None,
-                  checked=pr.get("price_at"), items_count=n)
+    return render(request, "prices.html", loc=pr.get("loc"), result=None, error=None, shops_list=None, price_note=None,
+                  checked=pr.get("price_at"), items_count=n, radius=shops.radius_of(pr.get("radius")), radii=shops.RADII)
 
 
 @app.post("/prices", response_class=HTMLResponse)
 def prices_check(request: Request, lat: str = Form(""), lng: str = Form(""), city: str = Form(""),
-                 place_lat: str = Form(""), place_lng: str = Form(""), place_label: str = Form(""),
+                 place_lat: str = Form(""), place_lng: str = Form(""), place_label: str = Form(""), radius: str = Form(""),
                  remember: str = Form(None), csrf: str = Form(None), user: User = Depends(require_user)):
-    """Ціни й наявність продуктів зі списку покупок у найближчих магазинах + що змінилося з минулої перевірки."""
+    """Магазини в радіусі (за замовчуванням 3 км) від людини чи обраного місця + ціни й наявність продуктів
+    зі списку покупок там, де магазин публікує їх онлайн, і що змінилося з минулої перевірки."""
     check_csrf(request, csrf)
     with SessionLocal() as s:
         pr = prefs_of(s, user.id)
         items = [{"name": i.name, "qty": i.qty} for i in shopping_of(s, user.id) if not i.done]
     loc = _price_location(lat, lng, city, pr, place_lat, place_lng, place_label)
-    ctx = dict(loc=loc, cities=prices.CITIES, items_count=len(items), checked=pr.get("price_at"))
+    rad = shops.radius_of(radius or pr.get("radius"))
+    ctx = dict(loc=loc, items_count=len(items), checked=pr.get("price_at"), radius=rad, radii=shops.RADII,
+               shops_list=None, price_note=None)
     if not loc:
         return render(request, "prices.html", result=None, error="Дозвольте визначити місце або знайдіть своє місто чи село.", **ctx)
-    if not items:
-        return render(request, "prices.html", result=None, error="Список покупок порожній — спершу додайте продукти.", **ctx)
+    # 1) усі продуктові магазини в радіусі — з відкритої карти (OpenStreetMap)
+    shops_error = None
     try:
-        result = prices.compare(items, loc["lat"], loc["lng"])
-    except Exception as e:  # каталог недоступний — кажемо чесно, нічого не вигадуємо
-        print(f"[ChefBot] prices: {type(e).__name__}: {e}")
-        return render(request, "prices.html", result=None,
-                      error="Каталоги магазинів зараз не відповідають. Спробуйте за кілька хвилин.", **ctx)
-    if not result["stores"]:
-        if remember or pr.get("loc"):          # місце запам'ятовуємо навіть без магазинів — для меню й наступних перевірок
-            with SessionLocal.begin() as s:
-                update_prefs(s, user.id, loc=loc)
-            ctx["loc"] = loc
-        return render(request, "prices.html", result=None, error=f"Поруч (до {prices.FAR_KM} км) немає "
-                      "магазинів, що публікують ціни онлайн. Поки що такі ціни є лише в українських супермаркетах "
-                      "на платформі zakaz.ua — для інших країн додамо, щойно знайдемо відкриті каталоги.", **ctx)
-    prices.with_changes(result, pr.get("price_snap"))
-    stamp = datetime.now(timezone.utc).isoformat(timespec="minutes")
+        ctx["shops_list"] = shops.nearby(loc["lat"], loc["lng"], rad)
+    except Exception as e:
+        print(f"[ChefBot] shops: {type(e).__name__}: {e}")
+        shops_error = "Карта магазинів зараз не відповідає — показуємо лише магазини з онлайн-цінами."
+    # 2) ціни там, де магазин їх публікує (zakaz.ua)
+    result = None
+    if not items:
+        ctx["price_note"] = "Список покупок порожній — додайте продукти, щоб порівняти ціни в цих магазинах."
+    else:
+        try:
+            result = prices.compare(items, loc["lat"], loc["lng"], radius_km=rad)
+        except Exception as e:  # каталог недоступний — кажемо чесно, нічого не вигадуємо
+            print(f"[ChefBot] prices: {type(e).__name__}: {e}")
+            ctx["price_note"] = "Каталоги магазинів зараз не відповідають. Спробуйте за кілька хвилин."
+        if result is not None and not result["stores"]:
+            result = None
+            ctx["price_note"] = (f"Поруч (до {prices.FAR_KM} км) немає магазинів, що публікують ціни онлайн. Поки що такі "
+                                 "ціни є лише в українських супермаркетах на платформі zakaz.ua — для інших країн додамо, "
+                                 "щойно знайдемо відкриті каталоги.")
+    if result and ctx["shops_list"]:
+        shops.mark_priced(ctx["shops_list"], result["stores"])
+    stamp = None
+    if result:
+        prices.with_changes(result, pr.get("price_snap"))
+        stamp = datetime.now(timezone.utc).isoformat(timespec="minutes")
+    keep = bool(remember or pr.get("loc"))
     with SessionLocal.begin() as s:
-        update_prefs(s, user.id, price_snap=prices.snapshot(result), price_at=stamp,
-                     loc=loc if remember or pr.get("loc") else None)
-    ctx["checked"] = stamp
-    if remember or pr.get("loc"):
-        ctx["loc"] = loc
-    return render(request, "prices.html", result=result, error=None, **ctx)
+        upd = {"radius": rad}
+        if keep:
+            upd["loc"] = loc
+        if stamp:
+            upd.update(price_snap=prices.snapshot(result), price_at=stamp)
+        update_prefs(s, user.id, **upd)
+    if stamp:
+        ctx["checked"] = stamp
+    error = shops_error if shops_error and not result else None
+    if shops_error and result:
+        ctx["price_note"] = shops_error
+    return render(request, "prices.html", result=result, error=error, **ctx)
 
 
 @app.get("/shopping", response_class=HTMLResponse)

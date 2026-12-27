@@ -1,0 +1,15 @@
+{"_source": "OpenStreetMap via Overpass (overpass.kumi.systems), центр Львова 49.842,24.031, 2026-12-27. © учасники OpenStreetMap, ODbL",
+ "elements": [
+ {"type":"node","lat":49.8344013,"lon":24.0349985,"tags":{"addr:housenumber":"4","addr:street":"Зелена вулиця","name":"Мета","opening_hours":"Mo-Fr 09:00-19:30; Sa, Su 09:00-18:30","shop":"butcher"}},
+ {"type":"node","lat":49.8339182,"lon":24.0343172,"tags":{"brand":"Близенько","name":"Близенько","opening_hours":"Mo-Su 08:00-22:00","shop":"supermarket"}},
+ {"type":"node","lat":49.841432,"lon":24.0265727,"tags":{"brand":"Сирне королівство","name":"Сирне королівство","opening_hours":"Mo-Su 10:00-22:00","shop":"cheese"}},
+ {"type":"node","lat":49.8399336,"lon":24.03855,"tags":{"opening_hours":"24/7","shop":"convenience"}},
+ {"type":"node","lat":49.8411675,"lon":24.0191247,"tags":{"name":"Свій маркет","opening_hours":"Mo-Su 08:00-22:00","shop":"supermarket"}},
+ {"type":"node","lat":49.8464301,"lon":24.0289034,"tags":{"addr:housenumber":"17","addr:street":"вулиця Богдана Хмельницького","brand":"Рукавичка","name":"Рукавичка","opening_hours":"Mo-Sa 08:00-23:00; Su 08:00-22:00","shop":"supermarket"}},
+ {"type":"node","lat":49.8396066,"lon":24.022722,"tags":{"name":"Форнетті","shop":"bakery"}},
+ {"type":"node","lat":49.8373683,"lon":24.0418196,"tags":{"addr:housenumber":"48","addr:street":"Пекарська вулиця","name":"Грузинський хліб","opening_hours":"Mo-Su 09:00-21:00","shop":"bakery"}},
+ {"type":"node","lat":49.8399056,"lon":24.0365744,"tags":{"shop":"greengrocer"}},
+ {"type":"node","lat":49.8629791,"lon":24.0131239,"tags":{"amenity":"marketplace"}},
+ {"type":"way","center":{"lat":49.8141,"lon":24.0618},"tags":{"brand":"NOVUS","name":"NOVUS","shop":"supermarket"}},
+ {"type":"node","lat":49.9100,"lon":24.1000,"tags":{"name":"Далеко за радіусом","shop":"supermarket"}}
+ ]}

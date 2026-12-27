@@ -193,9 +193,15 @@ def search(store_id: str, query: str) -> dict | None:
     return None if res is None or res.get("error") else res
 
 
-def compare(items: list[dict], lat: float, lng: float) -> dict:
-    """items: [{"name", "qty"}]. Повертає магазини поруч, пропозиції по кожному продукту й підсумки."""
-    stores, far = nearest(lat, lng), False
+def compare(items: list[dict], lat: float, lng: float, radius_km: float | None = None) -> dict:
+    """items: [{"name", "qty"}]. Повертає магазини поруч, пропозиції по кожному продукту й підсумки.
+    radius_km — радіус, який обрала людина (наприклад, 3 км): спершу беремо магазини в ньому. Якщо в радіусі
+    жодного магазину з онлайн-цінами — показуємо найближчі до FAR_KM з позначкою far (чесно пишемо відстань)."""
+    if radius_km:
+        stores = nearest(lat, lng, limit=8 if radius_km <= 10 else MAX_STORES, max_km=radius_km)
+    else:
+        stores = nearest(lat, lng)
+    far = False
     if not stores:
         stores, far = nearest(lat, lng, max_km=FAR_KM), True
     items = [i for i in items if clean_query(i["name"])][:MAX_ITEMS]

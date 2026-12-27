@@ -1,9 +1,12 @@
+import json
+import pathlib
 import re
 
 import pytest
 import uuid
 
 from app import kitchen
+from app.shops import _overpass as REAL_OVERPASS
 from app.agent import safety_precheck
 from app.db import FamilyMember, SessionLocal, ShoppingItem, User
 from app.security import blind_index, decrypt_key
@@ -683,6 +686,20 @@ def _fake_get(path, params=None):
                          "web_url": f"https://novus.zakaz.ua/uk/products/{q}/", "discount": {"status": False}}]}
 
 
+OVERPASS_LVIV = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "overpass_lviv.json", encoding="utf-8"))
+
+
+@pytest.fixture(autouse=True)
+def fake_map(monkeypatch):
+    """Карта магазинів без мережі: справжня відповідь Overpass для центру Львова."""
+    from app import shops
+    shops._cache.clear()
+    calls = []
+    monkeypatch.setattr(shops, "_overpass", lambda lat, lng, m: calls.append((lat, lng, m)) or OVERPASS_LVIV)
+    yield calls
+    shops._cache.clear()
+
+
 @pytest.fixture
 def fake_catalog(monkeypatch):
     from app import prices
@@ -757,7 +774,8 @@ def test_any_place_search_and_prices_for_villages_and_abroad(browser, fake_catal
     browser.c.post("/shopping/add", data={"csrf": tok, "name": "Цибуля", "qty": "1"})
     # село за 30 км від Львова — звичайні магазини поруч
     t = browser.c.post("/prices", data={"csrf": tok, "place_lat": "49.70", "place_lng": "24.40",
-                                        "place_label": "Бібрка, Львівська область, Україна", "remember": "1"}).text
+                                        "place_label": "Бібрка, Львівська область, Україна", "remember": "1",
+                                        "radius": "50"}).text
     assert "Найвигідніше для списку" in t and "Бібрка" in t and "показано найближчі" not in t
     # Броди: найближчі магазини далі за 40 км — показуємо їх і чесно пишемо відстань
     t = browser.c.post("/prices", data={"csrf": tok, "place_lat": "50.09", "place_lng": "25.14", "place_label": "Броди"}).text
@@ -917,3 +935,59 @@ def test_dish_video_on_recipe_page_when_file_exists(browser):
     assert 'class="proc-video" src="/static/video/r34-process.mp4"' in html
     assert html.count('data-video="/static/video/steps/r34/') == len(kitchen.scaled(kitchen.find_recipe("борщ", kitchen.RECIPES))["steps"])
     assert browser.c.get("/static/video/r34.mp4").status_code == 200
+
+
+# ── Магазини в радіусі 3 км (карта OpenStreetMap) ────────────────────────────
+def test_shops_within_radius_by_place_without_geolocation(browser, fake_catalog, fake_map):
+    browser.register(uname())
+    tok = browser.csrf("/shopping")
+    page = browser.c.get("/prices").text
+    assert 'value="3" selected' in page                                  # 3 км за замовчуванням
+    # людина не вмикає геолокацію — вказує місце сама
+    t = browser.c.post("/prices", data={"csrf": tok, "place_lat": "49.8420", "place_lng": "24.0310",
+                                        "place_label": "Львів, Україна", "radius": "3"}).text
+    assert "Магазини в радіусі 3 км" in t and "Рукавичка" in t and "Сирне королівство" in t and ">ринок<" in t
+    assert "Далеко за радіусом" not in t                                  # 7+ км — відкинуто
+    assert "вулиця Богдана Хмельницького 17" in t and "Mo-Su 10:00-22:00" in t
+    assert "NOVUS" not in t                                               # NOVUS — за 3.8 км, поза радіусом
+    assert "Список покупок порожній" in t
+    lat, lng, m = fake_map[-1]
+    assert (lat, lng) == (49.84, 24.03) and m == 3600                     # у карту — лише точка, округлена до ~500 м
+    # з продуктами — NOVUS із карти збігається з магазином каталогу і має ціни
+    browser.c.post("/shopping/add", data={"csrf": tok, "name": "Цибуля", "qty": "1"})
+    t = browser.c.post("/prices", data={"csrf": tok, "place_lat": "49.8420", "place_lng": "24.0310",
+                                        "place_label": "Львів, Україна", "radius": "5"}).text
+    assert "Магазини в радіусі 5 км" in t and "NOVUS" in t and "є онлайн-ціни" in t and "Найвигідніше для списку" in t
+    assert 'value="5" selected' in browser.c.get("/prices").text          # радіус запам'ятали
+    # за геолокацією, радіус 1 км — лише найближчі
+    t = browser.c.post("/prices", data={"csrf": tok, "lat": "49.8400", "lng": "24.0370", "radius": "1"}).text
+    assert "Магазини в радіусі 1 км" in t and "Грузинський хліб" in t and "Рукавичка" not in t
+
+
+def test_shops_map_down_is_honest(browser, fake_catalog, monkeypatch):
+    from app import shops
+    def down(*a, **k):
+        raise RuntimeError("504")
+    monkeypatch.setattr(shops, "_overpass", down)
+    browser.register(uname())
+    tok = browser.csrf("/shopping")
+    t = browser.c.post("/prices", data={"csrf": tok, "city": "lviv"}).text
+    assert "Карта магазинів зараз не відповідає" in t
+
+
+def test_overpass_tries_mirrors(monkeypatch):
+    from app import shops
+    import httpx as hx
+    tried = []
+
+    class R:
+        def __init__(self, url): self.url = url
+        def raise_for_status(self):
+            if "bad" in self.url:
+                raise hx.HTTPStatusError("406", request=hx.Request("POST", self.url), response=hx.Response(406))
+        def json(self): return {"elements": []}
+    monkeypatch.setattr(shops, "MIRRORS", ["https://bad.example/api", "https://good.example/api"])
+    monkeypatch.setattr(shops.httpx, "post", lambda url, **k: tried.append(url) or R(url))
+    assert REAL_OVERPASS(49.84, 24.03, 3600) == {"elements": []}
+    assert tried == ["https://bad.example/api", "https://good.example/api"]
+    assert '"shop"~"^(supermarket)$"' in shops.query(49.84, 24.03, 25600)     # великий радіус — лише супермаркети

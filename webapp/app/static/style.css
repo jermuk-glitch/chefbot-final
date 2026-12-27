@@ -882,3 +882,26 @@ video.shr-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: b
 .pr-sug li.on, .pr-sug li:hover { background: var(--gold-soft, rgba(201,168,76,.15)); }
 .pr-sug li.pr-empty { cursor: default; color: var(--muted); font-size: .9rem; }
 .pr-hint { margin: .5rem 0 0; }
+
+/* ══ Магазини в радіусі (OpenStreetMap) ═════════════════════════════════════ */
+.pr-radius { display: inline-flex; align-items: center; gap: .45rem; font-size: .9rem; margin: 0; }
+.pr-radius select { width: auto; margin: 0; padding: .45rem .6rem; }
+.pr-shops { margin-top: 18px; }
+.pr-shops-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pr-shops-head h2 { margin: 0; font-size: 1.5rem; }
+.pr-shop-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; max-height: 520px; overflow-y: auto; }
+.pr-shop-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.pr-shop-list li.priced { border-color: var(--gold); }
+.pr-shop-main { display: flex; flex-direction: column; min-width: 0; }
+.pr-shop-main b { overflow-wrap: anywhere; }
+.pr-shop-side { display: flex; align-items: center; gap: 10px; flex: none; }
+.pr-km { font-variant-numeric: tabular-nums; font-weight: 600; }
+.pr-tag { font-size: .74rem; padding: 2px 8px; border-radius: 999px; background: var(--gold-soft, rgba(201,168,76,.18)); color: var(--gold-ink, #7a5c1e); }
+.pr-note-top { margin: 14px 0; }
+@media (max-width: 600px) { .pr-shop-list li { flex-direction: column; align-items: flex-start; } .pr-shop-side { gap: 12px; } }
+.pr-unnamed span { display: inline-block; }
+.pr-unnamed span::first-letter { text-transform: uppercase; }
+.pr-row .pr-radius { flex: none; align-self: center; flex-direction: row; }
+.pr-row .pr-radius select { height: auto; flex: none; min-height: 0; }
+@media (max-width: 600px) { .pr-row .pr-radius { align-self: flex-start; } }

@@ -3,7 +3,7 @@
 {% block mainclass %}page{% endblock %}
 {% block content %}
 <p class="eyebrow">Мій кабінет · покупки</p><h1>Де <em>купити</em></h1>
-<p class="muted lead-s">Продукти зі списку покупок — ціни й наявність у найближчих супермаркетах, де дешевше і де є все одразу.</p>
+<p class="muted lead-s">Усі продуктові магазини й супермаркети поруч з вами — за геолокацією або за місцем, яке ви вкажете. Там, де магазин публікує ціни онлайн, — ціни й наявність продуктів зі списку покупок.</p>
 
 <section class="card pr-where">
   <form method="post" action="/prices" id="prform">
@@ -19,9 +19,13 @@
         <ul id="pr-sug" class="pr-sug" role="listbox" hidden></ul>
       </div>
       <input type="hidden" name="place_lat" id="pr-plat"><input type="hidden" name="place_lng" id="pr-plng"><input type="hidden" name="place_label" id="pr-plabel">
-      <button class="btn ghost" id="pr-go">Перевірити ціни</button>
+      <label class="pr-radius">Радіус
+        <select name="radius" id="pr-radius">{% for r in radii %}<option value="{{ r }}" {{ 'selected' if r == radius }}>{{ r }} км</option>{% endfor %}</select>
+      </label>
+      <button class="btn ghost" id="pr-go">Показати магазини</button>
     </div>
     <p class="muted small pr-hint">Будь-який населений пункт — від Києва до хутора на Поліссі, від Мюнхена до гірського села в Тіролі. Назви й координати — © учасники OpenStreetMap.</p>
+    <p class="muted small pr-hint">Геолокацію вмикати не обов'язково — достатньо вказати місто, село чи район. У карту магазинів іде лише точка, округлена до ~500 м, і радіус; список покупок і логін туди не передаються.</p>
     <label class="remember small"><input type="checkbox" name="remember" value="1" {{ 'checked' if loc }}> Запам'ятати місце — далі перевіряти в один клік (зберігаємо лише район, з точністю до ~1 км)</label>
     <p class="muted small pr-meta">
       {% if loc %}Місце: <b>{{ loc.label }}</b>. {% endif %}
@@ -29,9 +33,39 @@
       {% if checked %}Остання перевірка: {{ checked.replace('T', ' ')[:16] }} UTC.{% endif %}
     </p>
   </form>
-  <p class="pr-loading" id="pr-loading" hidden>Збираю ціни в магазинах поруч… це займає кілька секунд.</p>
+  <p class="pr-loading" id="pr-loading" hidden>Шукаю магазини поруч і збираю ціни… це займає кілька секунд.</p>
   {% if error %}<p class="err">{{ error }}</p>{% endif %}
 </section>
+
+{% if shops_list is not none %}
+<section class="card pr-shops">
+  <div class="pr-shops-head">
+    <h2>Магазини в радіусі {{ radius }} км</h2>
+    <span class="muted small">знайдено: <b>{{ shops_list|length }}</b>{% if shops_list|length == 80 %} (показано найближчі){% endif %}</span>
+  </div>
+  {% if shops_list %}
+  <ul class="pr-shop-list">
+    {% for sh in shops_list %}
+    <li class="{{ 'priced' if sh.priced }}">
+      <div class="pr-shop-main">
+        {% if sh.name %}<b data-notr>{{ sh.name }}</b>{% else %}<b class="pr-unnamed"><span>{{ sh.kind }}</span></b>{% endif %}
+        <span class="muted small">{% if sh.name %}<span>{{ sh.kind }}</span>{% endif %}{% if sh.address %}{% if sh.name %} · {% endif %}<span data-notr>{{ sh.address }}</span>{% endif %}{% if sh.hours %}{% if sh.name or sh.address %} · {% endif %}<span data-notr>{{ sh.hours }}</span>{% endif %}</span>
+      </div>
+      <div class="pr-shop-side">
+        <span class="pr-km">{% if sh.km >= 1 %}{{ '%.1f'|format(sh.km) }} км{% else %}{{ (sh.km * 1000)|round(-1)|int }} м{% endif %}</span>
+        {% if sh.priced %}<span class="pr-tag">є онлайн-ціни</span>{% endif %}
+        <a class="small" href="{{ sh.map }}" target="_blank" rel="noopener">на карті</a>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">У радіусі {{ radius }} км продуктових магазинів на карті немає. Збільште радіус.</p>
+  {% endif %}
+  <p class="muted small">Магазини — з відкритої карти OpenStreetMap (© учасники OpenStreetMap): назва, тип, адреса, години роботи. Ціни показуємо лише там, де магазин публікує їх онлайн.</p>
+</section>
+{% endif %}
+{% if price_note %}<p class="shared-note pr-note-top">{{ price_note }}</p>{% endif %}
 
 {% if result %}
 {% set S = result.stores %}
