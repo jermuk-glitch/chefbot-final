@@ -1006,3 +1006,24 @@ video.shr-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: b
   .authwrap .authside .card .alert { background: rgba(140,50,40,.25); color: #F3D3C8; border-color: rgba(200,90,70,.4); }
   .authhero .eyebrow { color: rgba(226,196,126,.9); }
 }
+/* Світла версія входу на телефоні: фото при свічках перетікає в теплий мармур, картка — слонова кістка із золотом.
+   Темна версія — темне дерево й золото (правила вище). */
+@media (max-width: 900px) {
+  :root:not([data-theme="dark"]) .authwrap {
+    background: linear-gradient(180deg, #0d0b09 0, #0d0b09 300px, rgba(13,11,9,0) 400px), #F3EEE6 url(/static/img/marble_light.jpg) center/cover; }
+  :root:not([data-theme="dark"]) .authwrap .authside .card {
+    --ink: #2A231B; --muted: #7A6C5A; --line: #E2D3B5; --gold: #B08A4A; --gold-ink: #7E5E2A;
+    background: linear-gradient(180deg, rgba(255,251,243,.94), rgba(248,240,226,.95));
+    border: 1px solid rgba(176,138,74,.45); box-shadow: 0 18px 46px rgba(40,28,14,.32), inset 0 1px 0 rgba(255,255,255,.7); color: var(--ink); }
+  :root:not([data-theme="dark"]) .authwrap .authside .card h2 { color: #241D16; }
+  :root:not([data-theme="dark"]) .authwrap .authside .card label { color: #3A3027; }
+  :root:not([data-theme="dark"]) .authwrap .authside .card input:not([type=checkbox]) {
+    background: #FBF6EC; border: 1px solid #E0CFAE; color: #2A231B; }
+  :root:not([data-theme="dark"]) .authwrap .authside .card input:not([type=checkbox]):focus { border-color: #B08A4A; outline: 1px solid rgba(176,138,74,.45); background: #FFFDF8; }
+  :root:not([data-theme="dark"]) .authwrap .authside .card .pwtoggle { color: #9A7A44; }
+  :root:not([data-theme="dark"]) .authwrap .authside .card .btn { background: linear-gradient(180deg, #2B231B, #1A150F); border-color: #1A150F;
+    color: #F1E3C4; box-shadow: 0 6px 18px rgba(40,28,14,.25); }
+  :root:not([data-theme="dark"]) .authwrap .authside .card a { color: #8A6630; text-decoration-color: rgba(138,102,48,.45); }
+  :root:not([data-theme="dark"]) .authwrap .authside .card .alert { background: #F6E1D9; color: #7A2E1E; border-color: #E4B9AA; }
+  :root:not([data-theme="dark"]) body:has(.authwrap) .foot { background: transparent; color: var(--muted); border-top: 1px solid var(--line); }
+}
