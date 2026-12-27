@@ -10,16 +10,18 @@
     <div><p class="eyebrow">Розумний холодильник</p>
       <h2>Сфотографуйте холодильник — ChefBot запише, що є, і підкаже, чого бракує</h2></div>
   </div>
-  {% if flash %}<p class="{{ 'ok' if flash.kind == 'ok' else 'alert' }} sf-flash">{{ flash.text }}{% if flash.added %} <span data-notr>{{ flash.added|join(', ') }}</span>{% endif %}</p>{% endif %}
+  {% if flash %}<p class="{{ 'ok' if flash.kind == 'ok' else 'alert' }} sf-flash">{{ flash.text }}{% if flash.more %} <span>{{ flash.more }}</span>{% endif %}{% if flash.added %} <span data-notr>{{ flash.added|join(', ') }}</span>{% endif %}</p>{% endif %}
   {% if can_scan %}
   <form method="post" action="/fridge/scan" enctype="multipart/form-data" class="sf-scan" id="sfScan">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="sf-btns">
       <label class="btn sf-cam">📷 Сфотографувати<input type="file" name="photos" accept="image/*" capture="environment" hidden></label>
+      <button type="button" class="btn gold sf-live-btn" id="sfLiveBtn" hidden>🎥 Живе сканування</button>
       <label class="btn ghost sf-gal">🖼 Обрати фото<input type="file" name="photos" accept="image/*" multiple hidden></label>
     </div>
     <label class="check small"><input type="checkbox" name="replace" value="1" {{ 'checked' if inv }}> Замінити записане (холодильник змінився)</label>
     <p class="muted small">До 3 фото: полиці, дверцята, морозилка. Розпізнає Gemini; фото не зберігаємо — вони зменшуються на телефоні, геомітка прибирається, після розпізнавання фото зникають.</p>
+    <p class="muted small sf-live-hint" id="sfLiveHint" hidden>Живе сканування: ведіть камерою полицями — продукти розпізнаються й одразу записуються в список.</p>
     <p class="sf-wait" id="sfWait" hidden>Розглядаю полиці… це займає 5–15 секунд.</p>
   </form>
   {% else %}
@@ -72,6 +74,24 @@
   </div>
 </section>
 
+{% if can_scan %}
+<div class="sflive" id="sfLive" hidden role="dialog" aria-modal="true" aria-label="Живе сканування холодильника">
+  <div class="sfl-stage">
+    <video id="sflVideo" playsinline muted autoplay></video>
+    <canvas id="sflBoxes"></canvas>
+    <div class="sfl-top"><span class="sfl-dot" id="sflDot"></span><span id="sflStatus">Вмикаю камеру…</span>
+      <button type="button" class="sfl-close" id="sflClose" aria-label="Закрити">×</button></div>
+  </div>
+  <div class="sfl-panel">
+    <p class="sfl-h">Зафіксовано · <b id="sflCount">0</b></p>
+    <ul class="sf-chips sfl-chips" id="sflChips"></ul>
+    <p class="sfl-h">Бракує · <b id="sflLackN">0</b></p>
+    <p class="sfl-lack" id="sflLack"></p>
+    <label class="check small"><input type="checkbox" id="sflAuto" checked> Після «Готово» додати те, чого бракує, до покупок</label>
+    <div class="sfl-actions"><button type="button" class="btn ghost" id="sflPause">Пауза</button><button type="button" class="btn" id="sflDone">Готово</button></div>
+  </div>
+</div>
+{% endif %}
 {% if from_inv %}<p class="eyebrow" style="margin-top:26px">Страви з того, що в холодильнику</p>{% endif %}
 <form method="get" action="/fridge" class="card fridge" id="fridgeForm">
   <input type="hidden" name="manual" value="1">
@@ -106,6 +126,60 @@
   {% endif %}
 {% endif %}
 <script>
+(function(){var btn=document.getElementById('sfLiveBtn'),box=document.getElementById('sfLive');if(!btn||!box)return;
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia))return;
+  btn.hidden=false;document.getElementById('sfLiveHint').hidden=false;
+  var csrf=document.querySelector('#sfScan [name=csrf]').value,v=document.getElementById('sflVideo'),cv=document.getElementById('sflBoxes'),
+      st=document.getElementById('sflStatus'),dot=document.getElementById('sflDot'),chips=document.getElementById('sflChips'),
+      lack=document.getElementById('sflLack'),stream=null,timer=null,busy=false,paused=false,first=true,known={},last=[];
+  function status(t,cls){st.textContent=t;dot.className='sfl-dot'+(cls?' '+cls:'')}
+  function esc(t){var d=document.createElement('span');d.textContent=t;return d.innerHTML}
+  function draw(items){var w=cv.clientWidth,h=cv.clientHeight;cv.width=w*devicePixelRatio;cv.height=h*devicePixelRatio;
+    var g=cv.getContext('2d');g.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);g.clearRect(0,0,w,h);
+    var vw=v.videoWidth||1,vh=v.videoHeight||1,k=Math.max(w/vw,h/vh),ox=(w-vw*k)/2,oy=(h-vh*k)/2;
+    g.font='600 13px Inter,system-ui,sans-serif';g.lineWidth=2;
+    items.forEach(function(it){if(!it.box)return;var y0=oy+it.box[0]/1000*vh*k,x0=ox+it.box[1]/1000*vw*k,y1=oy+it.box[2]/1000*vh*k,x1=ox+it.box[3]/1000*vw*k;
+      g.strokeStyle='rgba(212,178,97,.95)';g.fillStyle='rgba(212,178,97,.10)';g.beginPath();
+      if(g.roundRect)g.roundRect(x0,y0,x1-x0,y1-y0,8);else g.rect(x0,y0,x1-x0,y1-y0);g.fill();g.stroke();
+      var t=it.name,tw=g.measureText(t).width+12;g.fillStyle='rgba(20,16,11,.82)';g.fillRect(x0,Math.max(0,y0-22),tw,20);
+      g.fillStyle='#F1E3C4';g.fillText(t,x0+6,Math.max(14,y0-7));});}
+  function render(d){chips.innerHTML='';(d.inv||[]).forEach(function(n){var li=document.createElement('li');
+      if(!known[n]&&!first)li.className='new';known[n]=1;li.innerHTML='<span>'+esc(n)+'</span>';
+      var x=document.createElement('button');x.className='sf-x';x.type='button';x.textContent='×';x.setAttribute('aria-label',T('Прибрати'));
+      x.onclick=function(){fetch('/fridge/inv',{method:'POST',credentials:'same-origin',redirect:'manual',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+        body:'csrf='+encodeURIComponent(csrf)+'&action=remove&name='+encodeURIComponent(n)});delete known[n];li.remove();
+        document.getElementById('sflCount').textContent=chips.children.length;};
+      li.appendChild(x);chips.appendChild(li);});
+    document.getElementById('sflCount').textContent=(d.inv||[]).length;
+    document.getElementById('sflLackN').textContent=(d.lacking||[]).length;
+    lack.textContent=(d.lacking||[]).join(', ')||T('усе з базового набору є');
+    if(d.added&&d.added.length&&navigator.vibrate)navigator.vibrate(25);}
+  function tick(){if(busy||paused||!v.videoWidth)return;busy=true;status(T('Розпізнаю…'),'on');
+    var c=document.createElement('canvas'),k=Math.min(1,768/Math.max(v.videoWidth,v.videoHeight));
+    c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+    var body={image:c.toDataURL('image/jpeg',.7)};if(first&&document.querySelector('#sfScan [name=replace]').checked)body.replace=true;
+    fetch('/fridge/live',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)})
+      .then(function(r){return r.json()}).then(function(d){busy=false;
+        if(d.error){status(d.error,'err');if(d.stop)stop(false);return}
+        first=false;last=d.items||[];draw(last);render(d);
+        status(d.added&&d.added.length?T('Нове: {0}',d.added.join(', ')):T('Наведіть на іншу полицю'),'ok');})
+      .catch(function(){busy=false;status(T('Немає зв\'язку. Пробую ще…'),'err')});}
+  function stop(){clearInterval(timer);timer=null;if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}}
+  btn.addEventListener('click',function(){box.hidden=false;document.body.classList.add('sfl-open');first=true;known={};status(T('Вмикаю камеру…'));
+    navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false})
+      .then(function(s){stream=s;v.srcObject=s;return v.play()}).then(function(){status(T('Наведіть камеру на полицю'),'on');
+        setTimeout(tick,600);timer=setInterval(tick,2500)})
+      .catch(function(){status(T('Немає доступу до камери. Дозвольте камеру в браузері або скористайтеся «Сфотографувати».'),'err')});});
+  document.getElementById('sflPause').addEventListener('click',function(){paused=!paused;this.textContent=paused?T('Продовжити'):T('Пауза');
+    status(paused?T('Пауза'):T('Наведіть камеру на полицю'),paused?'':'on');if(paused)v.pause();else v.play();});
+  function close(finish){stop();box.hidden=true;document.body.classList.remove('sfl-open');
+    if(!finish){location.assign('/fridge?live='+Date.now()+'#smart');return}
+    fetch('/fridge/live/finish',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},
+      body:JSON.stringify({add_missing:document.getElementById('sflAuto').checked})}).finally(function(){location.assign('/fridge?live='+Date.now()+'#smart')});}
+  document.getElementById('sflDone').addEventListener('click',function(){close(true)});
+  document.getElementById('sflClose').addEventListener('click',function(){close(false)});
+  window.addEventListener('resize',function(){draw(last)});
+})();
 (function(){var f=document.getElementById('sfScan');if(!f)return;var w=document.getElementById('sfWait');
   function shrink(file){return new Promise(function(res){var u=URL.createObjectURL(file),im=new Image();
     im.onload=function(){var k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');

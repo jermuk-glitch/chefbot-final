@@ -1081,3 +1081,48 @@ def test_fridge_canonical_names():
     assert fs.canonical("Сир твердий «Гауда»", v) in ("твердий сир", "сир")
     assert fs.canonical("кімчі", v) == "кімчі"
     assert fs.missing(["молоко", "хліб"], [{"name": "молоко"}]) == ["хліб"]
+
+
+def test_live_fridge_scan_fixes_products_and_forms_list(browser, monkeypatch):
+    from app import fridge_scan
+    frames = [
+        [{"name": "Молоко", "box_2d": [100, 50, 600, 300]}, {"name": "яйця курячі", "amount": "10 шт", "box_2d": [650, 400, 900, 800]}],
+        [{"name": "молоко", "box_2d": [120, 60, 610, 310]}, {"name": "Сметана", "box_2d": [5000, 1, 2, 3]}],   # рамка-сміття
+    ]
+    seen = []
+
+    class R:
+        status_code = 200
+        def __init__(self, items): self.items = items
+        def json(self): return {"candidates": [{"content": {"parts": [{"text": json.dumps({"items": self.items})}]}}]}
+
+    def fake_call(model, key, payload):
+        seen.append(payload)
+        return R(frames[min(len(seen) - 1, 1)])
+    monkeypatch.setattr(fridge_scan, "_call", fake_call)
+    browser.register(uname())
+    browser.set_key()
+    tok = browser.csrf("/fridge")
+    page = browser.c.get("/fridge").text
+    assert "Живе сканування" in page and 'id="sfLive"' in page
+    shot = "data:image/jpeg;base64," + base64.b64encode(_jpeg(size=(1920, 1080))).decode()
+    h = {"X-CSRF-Token": tok}
+    assert browser.c.post("/fridge/live", json={"image": shot}).status_code == 400            # без токена — ні
+    d = browser.c.post("/fridge/live", json={"image": shot, "replace": True}, headers=h).json()
+    assert [i["name"] for i in d["items"]] == ["молоко", "яйця"] and d["items"][0]["box"] == [100, 50, 600, 300]
+    assert d["added"] == ["молоко", "яйця"] and d["inv"] == ["молоко", "яйця"]
+    assert "box_2d" in json.dumps(seen[0]["generationConfig"]["responseSchema"])
+    img = base64.b64decode(seen[0]["contents"][0]["parts"][1]["inline_data"]["data"])
+    from PIL import Image as _I
+    import io as _io
+    assert max(_I.open(_io.BytesIO(img)).size) == 768                                      # кадр менший — швидше
+    d = browser.c.post("/fridge/live", json={"image": shot}, headers=h).json()
+    assert d["added"] == ["сметана"] and d["inv"] == ["молоко", "яйця", "сметана"]          # молоко не дублюється
+    assert "box" not in d["items"][1] or d["items"][1]["box"] is None                       # сміттєву рамку відкинуто
+    assert "хліб" in d["lacking"] and "молоко" not in d["lacking"]
+    r = browser.c.post("/fridge/live/finish", json={"add_missing": True}, headers=h).json()
+    assert r["shopping_added"] == len(d["lacking"])
+    shop = browser.c.get("/shopping").text
+    assert "хліб" in shop and "вершкове масло" in shop
+    html = browser.c.get("/fridge").text
+    assert "Живе сканування завершено. Продуктів у холодильнику: 3." in html and "<span data-notr>сметана</span>" in html

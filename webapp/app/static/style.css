@@ -1053,3 +1053,33 @@ video.shr-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: b
 .sf-basics { margin-top: 14px; } .sf-basics summary { cursor: pointer; color: var(--gold-ink); font-weight: 600; }
 .sf-basics form { display: grid; gap: 10px; margin-top: 10px; }
 @media (max-width: 760px) { .sf-cols { grid-template-columns: 1fr; } .smartfr h2 { font-size: 1.15rem; } }
+
+/* ══ Живе сканування холодильника ═════════════════════════════════════════ */
+.sflive { position: fixed; inset: 0; z-index: 90; display: grid; grid-template-rows: 1fr auto; background: #0d0b09; color: #F1E8D8; }
+.sflive[hidden] { display: none; }
+body.sfl-open { overflow: hidden; }
+.sfl-stage { position: relative; overflow: hidden; min-height: 0; }
+.sfl-stage video, .sfl-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sfl-top { position: absolute; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 8px;
+  padding: 8px 8px 8px 14px; border-radius: 999px; background: rgba(13,11,9,.62); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font-size: .86rem; border: 1px solid rgba(201,168,76,.3); }
+.sfl-top #sflStatus { flex: 1; }
+.sfl-top .sfl-dot { width: 9px; height: 9px; min-width: 9px; max-width: 9px; padding: 0; border-radius: 50%; background: #777; flex: 0 0 9px; }
+.sfl-top .sfl-dot.on { background: #D4B261; animation: sflpulse 1s infinite alternate; } .sfl-top .sfl-dot.ok { background: #7FB89A; } .sfl-top .sfl-dot.err { background: #D27A64; }
+@keyframes sflpulse { to { opacity: .35; } }
+.sfl-close { border: 0; background: none; color: inherit; font-size: 1.5rem; line-height: 1; cursor: pointer; padding: 0 6px; }
+.sfl-panel { padding: 14px 16px max(16px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(38,30,22,.98), #16120e);
+  border-top: 1px solid rgba(201,168,76,.35); max-height: 46vh; overflow-y: auto; display: grid; gap: 8px; }
+.sfl-h { margin: 0; font-size: .74rem; letter-spacing: .16em; text-transform: uppercase; color: #E2C47E; }
+.sfl-chips li { background: rgba(255,244,225,.06); border-color: rgba(201,168,76,.3); color: #F1E8D8; }
+.sfl-chips li.new { animation: sflnew 1.4s ease-out; border-color: #D4B261; }
+.sfl-chips .sf-x { color: rgba(241,232,216,.6); }
+@keyframes sflnew { 0% { background: rgba(212,178,97,.55); transform: scale(1.08); } 100% { background: rgba(255,244,225,.06); transform: none; } }
+.sfl-lack { margin: 0; font-size: .86rem; color: rgba(241,232,216,.8); }
+.sflive .check { color: rgba(241,232,216,.85); }
+.sfl-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.sfl-actions .btn { margin: 0; }
+.sflive .btn:not(.ghost) { background: linear-gradient(180deg, #D4B261, #B08A4A); color: #1E1810; border-color: #B08A4A; }
+.sflive .btn.ghost { color: #F1E8D8; border-color: rgba(201,168,76,.45); background: transparent; }
+.btn.gold.sf-live-btn { background: linear-gradient(180deg, #D4B261, #B08A4A); color: #1E1810; border-color: #B08A4A; }
+@media (min-width: 900px) { .sflive { grid-template-rows: none; grid-template-columns: 1fr 380px; } .sfl-panel { max-height: none; border-top: 0; border-left: 1px solid rgba(201,168,76,.35); align-content: start; } }

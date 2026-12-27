@@ -3,6 +3,7 @@
 Кожен користувач має власний кабінет: свій Gemini-ключ, родину з алергіями, обране,
 власні рецепти, список покупок і історію чату. Усі запити до БД фільтруються за user_id із сесії.
 """
+import base64
 import os
 import re
 import secrets
@@ -1152,6 +1153,73 @@ async def fridge_scan_photos(request: Request, photos: list[UploadFile] = File(d
     else:
         _fridge_flash(user.id, "ok", f"Розпізнано продуктів: {len(found)}, нових у списку: {len(added)}.", added=added)
     return redirect("/fridge#smart")
+
+
+@app.post("/fridge/live")
+async def fridge_live_frame(request: Request, user: User = Depends(require_user)):
+    """Живе сканування: кадр з камери → продукти з рамками. Кожен розпізнаний продукт одразу фіксується
+    у вмісті холодильника, список «чого бракує» рахується заново. Кадр не зберігається."""
+    check_csrf(request, request.headers.get("X-CSRF-Token"))
+    try:
+        body = await request.json()
+        raw = base64.b64decode((body.get("image") or "").split(",", 1)[-1], validate=False)
+    except Exception:
+        return JSONResponse({"error": "Кадр не прочитався."}, status_code=400)
+    api_key, shared = chat_key(user)
+    if not api_key:
+        return JSONResponse({"error": "Щоб сканувати холодильник, додайте ключ Gemini у Налаштуваннях — це безкоштовно."}, status_code=403)
+    today = datetime.now(timezone.utc).date().isoformat()
+    with SessionLocal() as s:
+        pr = prefs_of(s, user.id)
+    frames = pr.get("live_n", 0) if pr.get("live_day") == today else 0
+    if shared and frames >= fridge_scan.SHARED_DAILY_FRAMES:
+        return JSONResponse({"error": "Зі спільним ключем ліміт живого сканування на сьогодні вичерпано. "
+                                      "Додайте власний ключ Gemini у Налаштуваннях.", "stop": True}, status_code=429)
+    try:
+        jpg = fridge_scan.prepare(raw, fridge_scan.LIVE_SIDE)
+        models = [user.model_id] + [m for m in cb_agent.MODEL_CHAIN if m != user.model_id]
+        found = await run_in_threadpool(fridge_scan.recognize, [jpg], api_key, models, True)
+    except fridge_scan.ScanError as e:
+        return JSONResponse({"error": str(e)}, status_code=502)
+    now = datetime.now(timezone.utc).isoformat(timespec="minutes")
+    inv = [] if body.get("replace") else (pr.get("fridge_inv") or [])
+    inv, added = fridge_scan.merge(inv, found, False, now)
+    for i in inv:
+        if i["name"] in added:
+            i["src"] = "камера"
+    basics = pr.get("fridge_basics") or fridge_scan.DEFAULT_BASICS
+    with SessionLocal.begin() as s:
+        update_prefs(s, user.id, fridge_inv=inv, fridge_at=now, live_day=today, live_n=frames + 1)
+    vocab = fridge_scan.vocabulary()
+    lang = get_lang(request)
+    items = [{"name": i18n.tr(fridge_scan.canonical(f["name"], vocab), lang), "amount": f.get("amount", ""),
+              "box": f.get("box")} for f in found]
+    return JSONResponse({"items": items, "added": added, "inv": [i["name"] for i in inv],
+                         "lacking": fridge_scan.missing(basics, inv)})
+
+
+@app.post("/fridge/live/finish")
+async def fridge_live_finish(request: Request, user: User = Depends(require_user)):
+    """«Готово»: те, чого бракує з базового набору, — одразу в покупки (якщо людина не зняла позначку)."""
+    check_csrf(request, request.headers.get("X-CSRF-Token"))
+    body = await request.json()
+    with SessionLocal() as s:
+        pr = prefs_of(s, user.id)
+    inv = pr.get("fridge_inv") or []
+    n = 0
+    if body.get("add_missing"):
+        lacking = fridge_scan.missing(pr.get("fridge_basics") or fridge_scan.DEFAULT_BASICS, inv)
+        with SessionLocal.begin() as s:
+            listed = {kitchen._nz(i.name) for i in shopping_of(s, user.id) if not i.done}
+            for nm in lacking:
+                if kitchen._nz(nm) not in listed:
+                    s.add(ShoppingItem(user_id=user.id, name=nm[:80], qty="", source="холодильник"))
+                    n += 1
+    more = ""
+    if body.get("add_missing"):
+        more = f"Додано до покупок: {n}." if n else "Усе, чого бракує, вже в покупках."
+    _fridge_flash(user.id, "ok", f"Живе сканування завершено. Продуктів у холодильнику: {len(inv)}.", more=more)
+    return JSONResponse({"ok": True, "shopping_added": n})
 
 
 @app.post("/fridge/inv")
