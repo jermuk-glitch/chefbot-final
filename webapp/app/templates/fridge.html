@@ -169,7 +169,8 @@
     fetch('/fridge/live',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)})
       .then(function(r){return r.json()}).then(function(d){busy=false;
         if(d.error){status(d.error,'err');if(d.stop)stop(false);return}
-        first=false;last=d.items||[];draw(last);render(d);
+        first=false;last=d.items||[];draw(last);cv.style.transition='none';cv.style.opacity='1';
+        clearTimeout(window._sflFade);window._sflFade=setTimeout(function(){cv.style.transition='opacity .8s';cv.style.opacity='0'},1800);render(d);
         status(d.added&&d.added.length?T('Нове: {0}',d.added.join(', ')):T('Наведіть на іншу полицю'),'ok');})
       .catch(function(){busy=false;status(T('Немає зв\'язку. Пробую ще…'),'err')});}
   function stop(){clearInterval(timer);timer=null;if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}}
