@@ -59,10 +59,26 @@
 <main class="{% block mainclass %}page{% endblock %}">
 {% block content %}{% endblock %}
 </main>
+<div class="upd" id="upd" role="status" hidden><span>Вийшла нова версія ChefBot.</span> <button type="button" class="btn" id="upd-go">Оновити</button> <button type="button" class="upd-x" id="upd-x" aria-label="Закрити">×</button></div>
 <footer class="foot">ChefBot допомагає на кухні, але не лікар і не дієтолог. Калорії — оцінка; склад покупних продуктів перевіряйте на етикетці.</footer>
 <script>
 var nt=document.getElementById('navtoggle');if(nt)nt.addEventListener('click',function(){var h=document.querySelector('.topbar');var o=h.classList.toggle('open');nt.setAttribute('aria-expanded',o)});
-if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})}
+/* Оновлення для тих, у кого сайт уже відкритий або встановлений на телефоні:
+   питаємо /version, коли вкладка повертається на екран, і раз на 20 хв. Нова версія → якщо людина нічого не вводить,
+   тихо перезавантажуємо; інакше показуємо плашку «Оновити». */
+(function(){var B={{ build|tojson }},reg=null,shown=false;
+ if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').then(function(r){reg=r}).catch(function(){})})}
+ function busy(){var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return true;
+  return [].some.call(document.querySelectorAll('textarea,input[type=text],input[type=search],input:not([type])'),function(e){return e.value&&e.value!==e.defaultValue})||!!document.querySelector('.cook-mode.on,[data-busy]')}
+ function check(back){if(shown)return;fetch('/version',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+  if(!d||!d.v||d.v===B)return;if(reg)reg.update().catch(function(){});
+  if(back&&!busy()){location.reload();return}
+  shown=true;var u=document.getElementById('upd');if(u)u.hidden=false}).catch(function(){})}
+ document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')check(true)});
+ setInterval(function(){check(false)},20*60*1000);
+ var ub=document.getElementById('upd-go');if(ub)ub.addEventListener('click',function(){location.reload()});
+ var ux=document.getElementById('upd-x');if(ux)ux.addEventListener('click',function(){document.getElementById('upd').hidden=true});
+})();
 document.getElementById('themebtn').addEventListener('click',function(){var r=document.documentElement;var n=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=n;try{localStorage.setItem('chefbot-theme',n)}catch(e){}{% if user %}fetch('/prefs',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':{{ csrf|tojson }}},body:JSON.stringify({theme:n})}).catch(function(){});{% endif %}});
 </script>
 {% if user %}{% set path = request.url.path %}

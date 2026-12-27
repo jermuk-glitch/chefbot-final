@@ -103,6 +103,11 @@ def service_worker():
                         headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
 
 
+@app.get("/version", include_in_schema=False)
+def version():
+    return JSONResponse({"v": BUILD}, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def manifest():
     return FileResponse(BASE_DIR / "static" / "manifest.webmanifest", media_type="application/manifest+json")
@@ -128,6 +133,24 @@ def _asset_version() -> str:
 
 
 templates.env.globals["v"] = _asset_version()
+
+
+# Версія всього сайту: на Render — коміт, з якого зібрано сервер; локально — відбиток файлів.
+# Відкриті вкладки й застосунок на телефоні питають /version і, коли вона змінилася, підтягують оновлення.
+def _build_version() -> str:
+    commit = os.getenv("RENDER_GIT_COMMIT", "")
+    if commit:
+        return commit[:12]
+    import hashlib
+    h = hashlib.sha1()
+    for f in sorted(BASE_DIR.rglob("*")):
+        if f.is_file() and f.suffix in {".py", ".html", ".css", ".js", ".json"} and "__pycache__" not in f.parts:
+            h.update(f.read_bytes())
+    return h.hexdigest()[:12]
+
+
+BUILD = _build_version()
+templates.env.globals["build"] = BUILD
 
 
 # ── Допоміжне ────────────────────────────────────────────────────────────────

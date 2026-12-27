@@ -991,3 +991,15 @@ def test_overpass_tries_mirrors(monkeypatch):
     assert REAL_OVERPASS(49.84, 24.03, 3600) == {"elements": []}
     assert tried == ["https://bad.example/api", "https://good.example/api"]
     assert '"shop"~"^(supermarket)$"' in shops.query(49.84, 24.03, 25600)     # великий радіус — лише супермаркети
+
+
+def test_open_tabs_pick_up_new_version(browser):
+    from app.main import BUILD
+    r = browser.c.get("/version")
+    assert r.json() == {"v": BUILD} and r.headers["cache-control"] == "no-store"
+    html = browser.c.get("/login").text
+    assert f'var B="{BUILD}"' in html.replace(" ", "").replace("varB=", 'var B=') or BUILD in html
+    assert 'id="upd" role="status" hidden' in html and "Вийшла нова версія ChefBot." in html
+    assert browser.c.get("/sw.js").headers["cache-control"] == "no-cache"
+    browser.c.get("/lang/de?next=/login")
+    assert "Eine neue Version von ChefBot ist verfügbar." in browser.c.get("/login").text

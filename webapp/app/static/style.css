@@ -905,3 +905,13 @@ video.shr-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: b
 .pr-row .pr-radius { flex: none; align-self: center; flex-direction: row; }
 .pr-row .pr-radius select { height: auto; flex: none; min-height: 0; }
 @media (max-width: 600px) { .pr-row .pr-radius { align-self: flex-start; } }
+
+/* ══ Плашка «Вийшла нова версія» ══════════════════════════════════════════ */
+.upd { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 60; display: flex; align-items: center; gap: .7rem;
+  padding: .6rem .7rem .6rem 1rem; border-radius: 14px; background: #1c1a17; color: #f4efe6; box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  border: 1px solid rgba(201,168,76,.45); font-size: .92rem; width: max-content; max-width: calc(100% - 24px); }
+.upd span { white-space: normal; }
+.upd[hidden] { display: none; }
+.upd .btn { margin: 0; padding: .4rem .9rem; background: #c9a84c; color: #1c1a17; border: 0; }
+.upd-x { background: none; border: 0; color: inherit; font-size: 1.3rem; line-height: 1; cursor: pointer; opacity: .7; }
+@media (max-width: 760px) { .upd { bottom: 78px; } }
