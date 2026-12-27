@@ -962,3 +962,19 @@ video.shr-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: b
   .authside .card label { gap: 4px; }
   .authside .card h2 { font-size: 1.15rem; margin: 0 0 4px; }
 }
+/* Фото менше: у кадрі більша частина сервірування */
+@media (max-width: 900px) {
+  .authwrap::before { height: min(64svh, 600px); background: url(/static/img/cover.jpg) 58% 100% / 170% auto no-repeat; }
+  .authwrap::after { background: linear-gradient(180deg, rgba(13,11,9,.92) 0%, rgba(13,11,9,.55) 22%, rgba(13,11,9,.08) 40%,
+      rgba(13,11,9,.05) 70%, rgba(13,11,9,.6) calc(min(64svh, 600px) - 30px), #0d0b09 min(64svh, 600px)); }
+  .authside { padding-top: clamp(120px, 26svh, 230px); }
+}
+@media (max-width: 420px) { .authwrap::before { background-size: 190% auto; } }
+@media (max-width: 900px) {
+  .authwrap::before { top: 40px; height: 440px; background: url(/static/img/cover.jpg) 58% 100% / 190% auto no-repeat;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 22%, #000 86%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0, #000 22%, #000 86%, transparent 100%); }
+  .authwrap::after { background: linear-gradient(180deg, rgba(13,11,9,.55) 0, rgba(13,11,9,.1) 150px, rgba(13,11,9,0) 300px); }
+  .authside { padding-top: 250px; }
+}
+@media (min-width: 421px) and (max-width: 900px) { .authwrap::before { background-size: 150% auto; height: 520px; } .authside { padding-top: 320px; } }
