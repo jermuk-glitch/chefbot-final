@@ -235,6 +235,7 @@ class LearnedPlace(Base):
     verified: Mapped[bool] = mapped_column(Boolean, default=True)
     added_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     uses: Mapped[int] = mapped_column(Integer, default=1)
+    names: Mapped[str | None] = mapped_column(Text, nullable=True)     # {"en": {"name": "Munich", "label": "…"}}
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 
@@ -265,6 +266,12 @@ def init_db():
     if insp.has_table("users") and "username_hash" not in {c["name"] for c in insp.get_columns("users")}:
         raise RuntimeError("База створена іншою версією застосунку. Локально видаліть chefbot.db і перезапустіть.")
     Base.metadata.create_all(engine)
+    # нові колонки в уже створених таблицях (create_all їх не додає)
+    insp = inspect(engine)
+    if insp.has_table("learned_places") and "names" not in {c["name"] for c in insp.get_columns("learned_places")}:
+        from sqlalchemy import text
+        with engine.begin() as c:
+            c.execute(text("ALTER TABLE learned_places ADD COLUMN names TEXT"))
 
 
 def menu_of(session, user_id: int) -> dict | None:

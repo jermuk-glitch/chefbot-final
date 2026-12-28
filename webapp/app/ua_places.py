@@ -134,9 +134,19 @@ def _learned_rows() -> list[dict]:
     return _learned
 
 
+def _names(raw) -> dict:
+    import json
+    try:
+        d = json.loads(raw or "{}")
+        return d if isinstance(d, dict) else {}
+    except ValueError:
+        return {}
+
+
 def _row(lp) -> dict:
     return {"id": lp.id, "norm": lp.norm, "name": lp.name, "label": lp.label, "kind": lp.kind, "country": lp.country,
-            "cc": lp.cc, "lat": lp.lat, "lng": lp.lng, "verified": lp.verified, "added_by": lp.added_by}
+            "cc": lp.cc, "lat": lp.lat, "lng": lp.lng, "verified": lp.verified, "added_by": lp.added_by,
+            "names": _names(getattr(lp, "names", None))}
 
 
 def known(name: str, lat: float, lng: float, user_id: int | None = None) -> bool:
@@ -174,8 +184,6 @@ def learn(places: list[dict], source: str, verified: bool = True, user_id: int |
             if len(added) >= MAX_LEARN_PER_QUERY or not _valid(p):
                 continue
             n, lat, lng = norm(p["name"]), round(float(p["lat"]), 4), round(float(p["lng"]), 4)
-            if qn and not n.startswith(qn.split()[0][:3]):          # лише те, що справді шукали
-                continue
             if any(r[0] == n and abs(r[4] - lat) < 0.03 and abs(r[5] - lng) < 0.045 for r in _load()):
                 continue
             same = [r for r in rows if r["norm"] == n and abs(r["lat"] - lat) < 0.03 and abs(r["lng"] - lng) < 0.045]
@@ -185,6 +193,11 @@ def learn(places: list[dict], source: str, verified: bool = True, user_id: int |
                 if lp is None:
                     continue
                 lp.uses = (lp.uses or 0) + 1
+                if p.get("i18n"):                     # переклади назви іншими мовами — доповнюємо
+                    merged = dict(r.get("names") or {})
+                    merged.update(p["i18n"])
+                    lp.names = __import__("json").dumps(merged, ensure_ascii=False)[:4000]
+                    r["names"] = merged
                 if verified and not lp.verified:      # браузерний пункт підтвердився картою — тепер для всіх
                     lp.verified, lp.source, lp.label = True, source, str(p.get("label") or lp.label)[:200]
                     r.update(verified=True, label=lp.label)
@@ -192,7 +205,8 @@ def learn(places: list[dict], source: str, verified: bool = True, user_id: int |
             lp = LearnedPlace(name=str(p["name"]).strip()[:80], norm=n[:80], label=str(p.get("label") or p["name"])[:200],
                               kind=str(p.get("kind") or "")[:24], country=str(p.get("country") or "")[:60],
                               cc=str(p.get("cc") or "")[:4].upper(), lat=lat, lng=lng, source=source[:16],
-                              verified=verified, added_by=None if verified else user_id)
+                              verified=verified, added_by=None if verified else user_id,
+                              names=__import__("json").dumps(p.get("i18n") or {}, ensure_ascii=False)[:4000])
             s.add(lp)
             s.flush()
             rows.append(_row(lp))
@@ -202,7 +216,10 @@ def learn(places: list[dict], source: str, verified: bool = True, user_id: int |
     return added
 
 
-def search_learned(query: str, user_id: int | None = None, near: tuple[float, float] | None = None) -> list[dict]:
+def search_learned(query: str, user_id: int | None = None, near: tuple[float, float] | None = None,
+                   lang: str = "uk") -> list[dict]:
+    """Пошук серед доданих пунктів — за місцевою назвою або за перекладом («Munich» знайде «München»).
+    Показуємо мовою людини, якщо переклад є, інакше — місцеву назву."""
     q = norm(query)
     if len(q) < 2:
         return []
@@ -211,13 +228,19 @@ def search_learned(query: str, user_id: int | None = None, near: tuple[float, fl
     for r in _learned_rows():
         if not (r["verified"] or (user_id and r["added_by"] == user_id)):
             continue
-        name_ok = r["norm"].startswith(q) or (len(words) > 1 and r["norm"].startswith(words[0])
-                                               and all(w in norm(r["label"]) for w in words[1:]))
-        if name_ok:
-            hits.append(r)
-    hits.sort(key=lambda r: (r["norm"] != q, _km(near[0], near[1], r["lat"], r["lng"]) if near else 0, r["name"]))
-    return [{"name": r["name"], "label": r["label"], "country": r["country"], "cc": r["cc"], "kind": r["kind"],
-             "lat": r["lat"], "lng": r["lng"]} for r in hits[:LIMIT]]
+        variants = [(r["norm"], norm(r["label"]))] + [(norm(v.get("name", "")), norm(v.get("label", "")))
+                                                     for v in (r.get("names") or {}).values() if isinstance(v, dict)]
+        for nm, lb in variants:
+            if nm.startswith(q) or (len(words) > 1 and nm.startswith(words[0]) and all(w in lb for w in words[1:])):
+                hits.append((nm != q, r))
+                break
+    hits.sort(key=lambda h: (h[0], _km(near[0], near[1], h[1]["lat"], h[1]["lng"]) if near else 0, h[1]["name"]))
+    out = []
+    for _, r in hits[:LIMIT]:
+        tr = (r.get("names") or {}).get(lang) if lang != "uk" else None
+        out.append({"name": (tr or {}).get("name") or r["name"], "label": (tr or {}).get("label") or r["label"],
+                    "country": r["country"], "cc": r["cc"], "kind": r["kind"], "lat": r["lat"], "lng": r["lng"]})
+    return out
 
 
 def reset_learned_cache() -> None:

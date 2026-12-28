@@ -859,33 +859,55 @@ def api_places(request: Request, q: str = "", user: User = Depends(require_user)
         saved = (prefs_of(s, user.id).get("loc") or {})
     near = (saved["lat"], saved["lng"]) if saved.get("lat") is not None else None
     lang = get_lang(request)
-    # 1) власний довідник: усі міста, смт, селища й села України — миттєво й без зовнішніх сервісів
+    # 1) власний довідник: усі міста, смт, селища й села України — миттєво й без зовнішніх сервісів,
+    #    плюс пункти будь-якої країни, які сайт уже додав у базу (мовою людини, якщо є переклад)
     found = ua_places.search(q, near)
-    for p in ua_places.search_learned(q, user.id, near):          # пункти, які сайт уже додав у базу
+    for p in ua_places.search_learned(q, user.id, near, lang):
         if not any(m["name"].lower() == p["name"].lower() and abs(m["lat"] - p["lat"]) < 0.02 for m in found):
             found.append(p)
     directory = [dict(p, kind=i18n.tr(p["kind"], lang)) for p in found[:10]]
     local = directory or [
         {"name": c[0], "label": f"{c[0]}, Україна", "country": "Україна", "cc": "UA", "kind": i18n.tr("місто", lang),
          "lat": c[1], "lng": c[2]} for c in prices.CITIES.values() if q and c[0].lower().startswith(q.lower())]
-    # 2) відкрита карта (Photon / Nominatim) — інші країни й те, чого немає в довіднику
+    # 2) відкрита карта (Photon / Nominatim) — те, чого ще немає в базі; знайдене одразу додаємо в базу
     try:
         raw = geo.search(q, lang, near)
-        online = [dict(p, kind=i18n.tr(p["kind"], lang)) for p in raw]
-        if lang == "uk":     # місцеві назви (не переклад) — саме їх зберігаємо в базу
-            try:      # нові пункти з карти — одразу в базу сайту, щоб наступного разу знаходились миттєво
-                ua_places.learn([p for p in raw if not ua_places.known(p["name"], p["lat"], p["lng"])], "map", query=q)
-            except Exception as e:
-                print(f"[ChefBot] learn places: {type(e).__name__}: {e}")
     except Exception as e:
         print(f"[ChefBot] places: {type(e).__name__}: {e}")
         return {"places": local, "offline": not directory}   # offline — браузер спробує карту напряму
+    online = [dict(p, kind=i18n.tr(p["kind"], lang)) for p in raw]
+    _learn_from_map(q, lang, near, raw)
     merged = list(local)
-    for p in online:      # той самий пункт з карти — пропускаємо (≈ до 2 км і та сама назва)
+    for p in online:      # той самий пункт — пропускаємо (≈ до 2 км і та сама назва)
         if not any(m["name"].lower() == p["name"].lower() and abs(m["lat"] - p["lat"]) < 0.02
                    and abs(m["lng"] - p["lng"]) < 0.03 for m in merged):
             merged.append(p)
     return {"places": merged[:10]}
+
+
+def _learn_from_map(q: str, lang: str, near, raw: list[dict]) -> None:
+    """Нові пункти з карти — у базу сайту для будь-якої країни. Зберігаємо МІСЦЕВУ назву (як її пишуть там:
+    «München, Bayern, Deutschland», «Вапнярка, Вінницька область, Україна»), а назву мовою людини — як переклад.
+    Тож бази не змішуються мовами, а пункт знаходиться і за місцевою назвою, і за перекладом."""
+    try:
+        if lang == "uk":
+            native = raw          # без параметра мови карта віддає місцеві назви
+        else:
+            try:
+                native = geo.search(q, "uk", near)
+            except Exception:
+                return            # місцевої назви не дізналися — краще не додавати, ніж записати переклад як оригінал
+            for p in native:      # переклад до місцевої назви підбираємо за координатами (той самий пункт)
+                tr = next((t for t in raw if abs(t["lat"] - p["lat"]) < 0.02 and abs(t["lng"] - p["lng"]) < 0.03), None)
+                if tr and (tr["name"] != p["name"] or tr["label"] != p["label"]):
+                    p["i18n"] = {lang: {"name": tr["name"], "label": tr["label"]}}
+        # «Мюнхен» → «München»: те, як людина назвала пункт, зберігаємо як ще один варіант назви (лише для першого)
+        if native and not ua_places.norm(native[0]["name"]).startswith(ua_places.norm(q)[:4]) and len(q) >= 3:
+            native[0].setdefault("i18n", {})["q:" + ua_places.norm(q)[:40]] = {"name": q[:80], "label": native[0]["label"]}
+        fresh = [p for p in native if not ua_places.known(p["name"], p["lat"], p["lng"]) or p.get("i18n")]
+        ua_places.learn(fresh, "map", query=q)
+    except Exception as e:
+        print(f"[ChefBot] learn places: {type(e).__name__}: {e}")
 
 
 def _learn_chosen_place(label: str, lat: float, lng: float, user_id: int) -> None:

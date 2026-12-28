@@ -1262,3 +1262,55 @@ def test_new_places_are_learned_into_site_base(browser, monkeypatch):
     browser.c.get("/api/places", params={"q": "Вапнярка"})
     with SessionLocal() as s:
         assert s.query(LearnedPlace).filter_by(name="Вапнярка").count() == 0
+
+
+def test_places_from_other_countries_learned_with_native_names(browser, monkeypatch):
+    from app import ua_places, geo
+    from app.db import LearnedPlace, SessionLocal
+    with SessionLocal.begin() as s:
+        s.query(LearnedPlace).delete()
+    ua_places.reset_learned_cache()
+    native = {"name": "München", "label": "München, Bayern, Deutschland", "country": "Deutschland", "cc": "DE",
+              "kind": "місто", "lat": 48.1371, "lng": 11.5754}
+    english = dict(native, name="Munich", label="Munich, Bavaria, Germany", country="Germany")
+    village = {"name": "Grainau", "label": "Grainau, Bayern, Deutschland", "country": "Deutschland", "cc": "DE",
+               "kind": "село", "lat": 47.4753, "lng": 11.026}
+    calls = []
+
+    def fake(q, lang, near):
+        calls.append((q, lang))
+        if "grain" in q.lower():
+            return [village]
+        return [english] if lang == "en" else [native]
+    monkeypatch.setattr(geo, "search", fake)
+    browser.register(uname())
+    # англомовний клієнт шукає «Munich»: бачить англійською, а в базу йде місцева назва + переклад
+    browser.c.get("/lang/en?next=/prices")
+    d = browser.c.get("/api/places", params={"q": "Munich"}).json()
+    assert d["places"][0]["label"] == "Munich, Bavaria, Germany"
+    assert ("Munich", "uk") in calls                                   # окремий запит по місцеву назву
+    with SessionLocal() as s:
+        lp = s.query(LearnedPlace).one()
+        assert (lp.name, lp.label, lp.cc) == ("München", "München, Bayern, Deutschland", "DE")
+        assert json.loads(lp.names)["en"] == {"name": "Munich", "label": "Munich, Bavaria, Germany"}
+    # українець шукає «Мюнхен» — карта віддає місцеву назву, а «Мюнхен» зберігається як варіант
+    browser.c.get("/lang/uk?next=/prices")
+    browser.c.get("/api/places", params={"q": "Мюнхен"})
+    # далі — без карти: знаходиться за перекладом, місцевою назвою й тим, як її називали
+    def down(*a, **k):
+        raise RuntimeError("offline")
+    monkeypatch.setattr(geo, "search", down)
+    other = type(browser)(); other.register(uname())
+    assert other.c.get("/api/places", params={"q": "Мюнхен"}).json()["places"][0]["label"] == "München, Bayern, Deutschland"
+    assert other.c.get("/api/places", params={"q": "münch"}).json()["places"][0]["name"] == "München"
+    other.c.get("/lang/en?next=/prices")
+    assert other.c.get("/api/places", params={"q": "Munich"}).json()["places"][0]["label"] == "Munich, Bavaria, Germany"
+    # без місцевої назви (карта відповіла лише перекладом, а другий запит упав) — не додаємо
+    with SessionLocal.begin() as s:
+        s.query(LearnedPlace).delete()
+    ua_places.reset_learned_cache()
+    monkeypatch.setattr(geo, "search", lambda q, lang, near: [english] if lang == "en" else (_ for _ in ()).throw(RuntimeError()))
+    browser.c.get("/lang/en?next=/prices")
+    browser.c.get("/api/places", params={"q": "Munich"})
+    with SessionLocal() as s:
+        assert s.query(LearnedPlace).count() == 0
