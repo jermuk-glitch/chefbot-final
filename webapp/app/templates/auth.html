@@ -33,10 +33,11 @@
       <p class="muted small">Уже є кабінет? <a href="/login{{ '?next=' ~ (next|urlencode) if next }}">Увійти</a></p>
       <p class="muted small"><a href="/help">Як користуватися ChefBot →</a></p>
       {% else %}
+      <p class="muted small"><a href="/recover">Забули пароль?</a></p>
       <p class="muted small">Немає кабінету? <a href="/register{{ '?next=' ~ (next|urlencode) if next }}">Зареєструватися</a></p>
       <p class="muted small"><a href="/help">Як користуватися ChefBot →</a></p>
       {% endif %}
-      <p class="muted small">Після реєстрації ви додасте власний ключ Gemini — безкоштовно в Google AI Studio.</p>
+      {% if mode == 'register' %}<p class="muted small">Безкоштовно. Нейромережа працює одразу, без ключів і налаштувань.</p>{% endif %}
     </form>
     <script>
     (function(){var b=document.querySelector('.pwtoggle'),i=document.getElementById('pw');if(!b||!i)return;

@@ -1,0 +1,54 @@
+# Щогодинна перевірка сайту. Результат — у гілці monitoring: latest.json (зараз) і history.jsonl (30 днів).
+# Лише загальні технічні числа зі /status.json: без логінів, повідомлень і ключів.
+name: Monitor ChefBot
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency: monitor
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Перевірка й запис
+        run: |
+          git config user.name "chefbot-monitor"
+          git config user.email "chefbot-monitor@users.noreply.github.com"
+          if git fetch origin monitoring 2>/dev/null; then git checkout -B monitoring origin/monitoring
+          else git checkout --orphan monitoring; git rm -rfq . ; fi
+          cat > /tmp/check.py <<'PY'
+          import json, time, urllib.error, urllib.request
+          from datetime import datetime, timezone
+          BASE = "https://chefbot-web.onrender.com"
+          def get(path, timeout=90):
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(BASE + path, timeout=timeout) as r:
+                      return r.status, round(time.time() - t, 2), r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, round(time.time() - t, 2), e.read()
+              except Exception as e:
+                  return 0, round(time.time() - t, 2), type(e).__name__.encode()
+          code = 0
+          for _ in range(3):
+              code, sec, body = get("/healthz")
+              if code == 200: break
+              time.sleep(20)
+          row = {"at": datetime.now(timezone.utc).isoformat(timespec="minutes"), "up": code == 200, "seconds": sec,
+                 "pages": {p: get(p)[0] for p in ("/login", "/help", "/recover", "/r/r09")}}
+          c, _, body = get("/status.json")
+          try: row["status"] = json.loads(body)
+          except ValueError: row["status"] = {"ok": False, "http": c}
+          json.dump(row, open("latest.json", "w"), ensure_ascii=False, indent=1)
+          try: old = open("history.jsonl").read().splitlines()
+          except OSError: old = []
+          small = {k: row[k] for k in ("at", "up", "seconds", "pages")} | {"problems": row["status"].get("problems"), "today": row["status"].get("today")}
+          open("history.jsonl", "w").write("\n".join((old + [json.dumps(small, ensure_ascii=False)])[-720:]) + "\n")
+          PY
+          python3 /tmp/check.py
+          git add latest.json history.jsonl
+          git commit -qm "Стан $(date -u +%F' '%H:%M)" && git push -q origin monitoring

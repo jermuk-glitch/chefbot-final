@@ -216,7 +216,56 @@ class RecipeNote(Base):
                 "updated": self.updated_at.strftime("%d.%m.%Y") if self.updated_at else ""}
 
 
-USER_TABLES = (ChatMessage, ShoppingItem, OwnRecipe, Favorite, FamilyMember, Profile, MenuPlan, UserPrefs,
+class Counter(Base):
+    """Лічильники: денні ліміти, спроби входу, статистика за день. Особистих даних тут немає."""
+    __tablename__ = "counters"
+    key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    value: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class Recovery(Base):
+    """Код відновлення пароля. Зберігаємо лише scrypt-хеш: сам код бачить тільки власник, один раз."""
+    __tablename__ = "recovery"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class ResetLink(Base):
+    """Одноразове посилання для нового пароля: його створює адміністратор для тих, хто не має коду."""
+    __tablename__ = "reset_links"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ErrorLog(Base):
+    """Журнал збоїв: однакові помилки складаються в один рядок. Без тексту людини, логіна й ключів."""
+    __tablename__ = "error_log"
+    fingerprint: Mapped[str] = mapped_column(String(16), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(80))      # клас помилки
+    place: Mapped[str] = mapped_column(String(200))    # маршрут і рядок коду
+    count: Mapped[int] = mapped_column(Integer, default=1)
+    build: Mapped[str] = mapped_column(String(16), default="")
+    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class SupportTicket(Base):
+    """Звернення до підтримки і відповідь на нього."""
+    __tablename__ = "support"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    text: Mapped[str] = mapped_column(EncText)
+    reply: Mapped[str | None] = mapped_column(EncText, nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="open", index=True)   # open | answered | closed
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+USER_TABLES = (Recovery, ResetLink, SupportTicket, ChatMessage, ShoppingItem, OwnRecipe, Favorite, FamilyMember, Profile, MenuPlan, UserPrefs,
                RecipeNote, HouseholdMember)
 
 

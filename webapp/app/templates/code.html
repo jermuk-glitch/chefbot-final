@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Код відновлення · ChefBot{% endblock %}
+{% block mainclass %}page narrow{% endblock %}
+{% block content %}
+<p class="eyebrow">Безпека кабінету</p><h1>{{ title }}</h1>
+<section class="card">
+  <p class="rcode" id="rcode" data-notr>{{ code }}</p>
+  <p>Збережіть його в нотатках або сфотографуйте. Якщо забудете пароль, цей код поверне вам кабінет.</p>
+  <p class="muted small">Код показано лише один раз. Не передавайте його нікому. Новий код можна створити в «Налаштуваннях».</p>
+  <div class="actions"><button type="button" class="btn ghost" id="rcopy">Скопіювати</button><a class="btn" href="/chat">Код збережено</a></div>
+</section>
+<script>
+document.getElementById('rcopy').addEventListener('click',function(){var b=this;navigator.clipboard.writeText(document.getElementById('rcode').textContent.trim()).then(function(){b.textContent=T('Скопійовано')}).catch(function(){})});
+</script>
+{% endblock %}

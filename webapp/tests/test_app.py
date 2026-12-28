@@ -91,8 +91,8 @@ def test_register_key_encrypted_and_aistudio_link(browser):
 def test_csrf_and_no_key(browser):
     browser.register(uname())
     assert browser.c.post("/api/chat", json={"message": "привіт"}).status_code == 400
-    r = browser.chat("Привіт")
-    assert r.status_code == 400 and "ключ" in r.json()["error"]
+    r = browser.chat("Чим замінити яйце?")                    # без жодного ключа чат однаково корисний
+    assert r.status_code == 200 and r.json()["tools"] == ["без нейромережі"] and "льону" in r.json()["reply"]
 
 
 def test_recipe_scaled_through_agent(browser):
@@ -475,7 +475,9 @@ def test_shared_key_with_daily_limit(browser, monkeypatch):
     assert r1["quota"] == 1 and r1["reply"]
     browser.chat("Скільки грамів у склянці борошна?")
     r3 = browser.chat("Ще одне питання")
-    assert r3.status_code == 429 and "свій ключ" in r3.json()["error"]
+    assert r3.status_code == 200 and r3.json()["tools"] == ["без нейромережі"] and "завтра" in r3.json()["reply"]
+    browser.c.post("/chat/clear", data={"csrf": browser.csrf("/settings")})     # очищення історії ліміт не обнуляє
+    assert browser.chat("І ще одне").json()["tools"] == ["без нейромережі"]
 
 
 def test_kitchen_friendly_rounding():
@@ -543,7 +545,7 @@ def test_chat_plans_week_menu(browser):
 def test_agent_has_menu_tool():
     from app.agent import make_tools
     names = [t.__name__ for t in make_tools(1)]
-    assert "plan_week_menu" in names and "store_prices" in names and len(names) == 15
+    assert "plan_week_menu" in names and "store_prices" in names and "app_help" in names and len(names) == 16
 
 
 # ── Імпорт рецепта за посиланням ─────────────────────────────────────────────

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Стан застосунку · ChefBot{% endblock %}
+{% block content %}
+<p class="eyebrow">Лише для вас</p><h1>Стан застосунку</h1>
+{% if error %}<p class="alert">{{ error }}</p>{% endif %}
+<div class="adm-stats">
+  <div class="card"><span class="stat">{{ people.week }}</span><span>користувалися чатом за 7 днів</span></div>
+  {% set td = table[days[0]] %}<div class="card"><span class="stat">{{ td.visitors }}</span><span>людей сьогодні · відвідувань {{ td.visits }}{% if td.visitors %} · у середньому {{ (td.minutes / td.visitors)|round|int }} хв на людину{% endif %}</span></div>
+  <div class="card"><span class="stat">{{ people.total }}</span><span>кабінетів усього, з власним ключем: {{ people.own_key }}</span></div>
+  <div class="card"><span class="stat">{{ st.shared_used }}</span><span>запитів до спільної нейромережі сьогодні{% if st.shared_total %} з {{ st.shared_total }}{% endif %}</span></div>
+  <div class="card"><span class="stat">{{ tickets|length }}</span><span>звернень чекають на відповідь</span></div>
+</div>
+{% if not st.shared_key %}<p class="alert">Спільний ключ не задано: у людей без власного ключа нейромережа не працює. Додайте CHEFBOT_SHARED_KEY на Render.</p>{% endif %}
+<section class="card" id="support"><h2>Звернення</h2>
+  {% for t in tickets %}<form method="post" action="/admin/support/{{ t.id }}" class="form sup">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><p class="muted small">№{{ t.id }} · {{ t.at }}</p><p data-notr>{{ t.text }}</p>
+    <textarea name="reply" rows="3" aria-label="Відповідь" placeholder="Ваша відповідь">{{ t.hint.a if t.hint }}</textarea>
+    <div class="actions"><button class="btn" name="action" value="reply">Відповісти</button><button class="btn ghost" name="action" value="close">Закрити без відповіді</button></div></form>
+  {% else %}<p class="muted">Нових звернень немає.</p>{% endfor %}
+</section>
+<section class="card" id="reset"><h2>Людина забула пароль</h2>
+  {% if link %}<p class="ok">Посилання для «{{ link_for }}» діє 24 години, спрацює один раз. Надішліть його лише власнику кабінету.</p><p class="rlink" data-notr>{{ link }}</p>{% endif %}
+  <form method="post" action="/admin/reset#reset" class="form"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Логін людини<input name="username" required maxlength="40" autocapitalize="none" autocomplete="off"></label>
+    <button class="btn ghost">Створити одноразове посилання</button></form>
+</section>
+<section class="card"><h2>Останні 7 днів</h2><div class="adm-scroll"><table class="adm">
+  <tr><th></th>{% for d in days %}<th>{{ d[8:] }}.{{ d[5:7] }}</th>{% endfor %}</tr>
+  {% for k, n in names.items() %}<tr><td>{{ n }}</td>{% for d in days %}<td>{{ table[d][k] or '–' }}</td>{% endfor %}</tr>{% endfor %}
+</table></div></section>
+<section class="card"><h2>Збої за 7 днів</h2>
+  {% if errors %}<div class="adm-scroll"><table class="adm"><tr><th>Помилка</th><th>Де</th><th>Разів</th><th>Востаннє (UTC)</th></tr>
+  {% for e in errors %}<tr><td>{{ e.kind }}</td><td>{{ e.place }}</td><td>{{ e.count }}</td><td>{{ e.last[:16]|replace('T', ' ') }}</td></tr>{% endfor %}</table></div>
+  {% else %}<p class="muted">Збоїв не було.</p>{% endif %}
+</section>
+{% endblock %}

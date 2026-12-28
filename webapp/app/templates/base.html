@@ -26,7 +26,7 @@
   <button type="button" class="navtoggle" id="navtoggle" aria-label="Меню" aria-expanded="false" aria-controls="mainnav"><span></span><span></span><span></span></button>
   {% set path = request.url.path %}
   <nav id="mainnav">
-    {% set cab = ('/cabinet', '/family', '/household', '/favorites', '/guide', '/settings', '/help', '/prices') %}
+    {% set cab = ('/cabinet', '/family', '/household', '/favorites', '/guide', '/settings', '/help', '/prices', '/support', '/admin') %}
     <a href="/chat" class="{{ 'active' if path == '/chat' }}">Головна</a>
     <a href="/recipes" class="{{ 'active' if path.startswith('/recipes') or path.startswith('/my-recipes') or path == '/fridge' }}">Рецепти</a>
     <a href="/menu" class="{{ 'active' if path == '/menu' }}">Меню</a>
@@ -44,7 +44,7 @@
   <div class="topright"><details class="langsw"><summary aria-label="Мова · Language">{{ lang_short[lang] }}</summary><div>{% for k, name in langs.items() %}<a href="/lang/{{ k }}?next={{ (request.url.path ~ ('?' ~ request.url.query if request.url.query else ''))|urlencode }}" lang="{{ k }}" class="{{ 'on' if k == lang }}" data-notr>{{ name }}</a>{% endfor %}</div></details><button type="button" class="themebtn" id="themebtn">◐ Тема</button></div>
   {% endif %}
 </header>
-{% if user and request.url.path in ('/cabinet', '/family', '/household', '/favorites', '/guide', '/settings', '/help', '/prices') %}{% set path = request.url.path %}
+{% if user and request.url.path in ('/cabinet', '/family', '/household', '/favorites', '/guide', '/settings', '/help', '/prices', '/support') %}{% set path = request.url.path %}
 <nav class="cabnav" aria-label="Кабінет"><div>
   <a href="/cabinet" class="{{ 'on' if path == '/cabinet' }}">Профіль</a>
   <a href="/family" class="{{ 'on' if path == '/family' }}">Родина й алергії</a>
@@ -54,12 +54,14 @@
   <a href="/guide" class="{{ 'on' if path == '/guide' }}">Довідник</a>
   <a href="/settings" class="{{ 'on' if path == '/settings' }}">Налаштування</a>
   <a href="/help" class="{{ 'on' if path == '/help' }}">Як користуватися</a>
+  <a href="/support" class="{{ 'on' if path == '/support' }}">Підтримка</a>
 </div></nav>
 {% endif %}
 <main class="{% block mainclass %}page{% endblock %}">
 {% block content %}{% endblock %}
 </main>
 <div class="upd" id="upd" role="status" hidden><span>Вийшла нова версія ChefBot.</span> <button type="button" class="btn" id="upd-go">Оновити</button> <button type="button" class="upd-x" id="upd-x" aria-label="Закрити">×</button></div>
+<div class="upd" id="trouble" role="alert" hidden><span id="trouble-t"></span> <button type="button" class="upd-x" id="trouble-x" aria-label="Закрити">×</button></div>
 <footer class="foot">ChefBot допомагає на кухні, але не лікар і не дієтолог. Калорії — оцінка; склад покупних продуктів перевіряйте на етикетці.</footer>
 <script>
 var nt=document.getElementById('navtoggle');if(nt)nt.addEventListener('click',function(){var h=document.querySelector('.topbar');var o=h.classList.toggle('open');nt.setAttribute('aria-expanded',o)});
@@ -79,6 +81,20 @@ var nt=document.getElementById('navtoggle');if(nt)nt.addEventListener('click',fu
  var ub=document.getElementById('upd-go');if(ub)ub.addEventListener('click',function(){location.reload()});
  var ux=document.getElementById('upd-x');if(ux)ux.addEventListener('click',function(){document.getElementById('upd').hidden=true});
 })();
+/* Труднощі: коли сервер чи зв'язок підводить, людина бачить, що сталося, а сторінка сама перевіряє, чи вже працює. */
+(function(){var F=window.fetch,box=document.getElementById('trouble'),txt=document.getElementById('trouble-t'),timer=null,sent={},H={'Content-Type':'application/json','X-CSRF-Token':{{ csrf|tojson }}};
+ function say(m){txt.textContent=m;box.hidden=false}
+ function tell(d){ {% if user %}var k=JSON.stringify(d);if(sent[k])return;sent[k]=1;F('/api/oops',{method:'POST',headers:H,body:k}).catch(function(){}){% endif %}}
+ function heal(offline){if(timer)return;timer=setInterval(function(){F('/healthz',{cache:'no-store'}).then(function(r){if(!r.ok)return;clearInterval(timer);timer=null;
+   if(offline)tell({kind:'net',page:location.pathname});say(T('Знову працює. Повторіть останню дію.'));setTimeout(function(){if(!timer)box.hidden=true},8000)}).catch(function(){})},10000)}
+ window.fetch=function(u){var a=arguments,url=String(u&&u.url||u);return F.apply(this,a).then(function(r){
+   if(r.status>=500&&url.charAt(0)==='/'){say(T('У ChefBot тимчасові труднощі. Помилку записано, сторінка сама повідомить, коли все запрацює.'));heal(false)}return r},
+  function(e){if(e&&e.name==='AbortError')throw e;if(url.charAt(0)==='/'&&!/^\/(version|healthz)/.test(url)){say(navigator.onLine===false?T('Немає інтернету. Щойно він з’явиться, повідомлю.'):T('Сервер не відповідає. Перевіряю кожні 10 секунд і повідомлю, коли запрацює.'));heal(true)}throw e})};
+ document.getElementById('trouble-x').addEventListener('click',function(){box.hidden=true});
+ {% if user %}window.addEventListener('error',function(e){if(!e.filename||e.filename.indexOf(location.origin)!==0)return;tell({kind:'js',page:location.pathname,src:e.filename,line:e.lineno||0})});
+ function beat(){if(document.visibilityState==='visible')F('/api/beat',{method:'POST',headers:H,body:'{}'}).catch(function(){})}
+ setTimeout(beat,3000);setInterval(beat,60000);{% endif %}
+})();
 document.getElementById('themebtn').addEventListener('click',function(){var r=document.documentElement;var n=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=n;try{localStorage.setItem('chefbot-theme',n)}catch(e){}{% if user %}fetch('/prefs',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':{{ csrf|tojson }}},body:JSON.stringify({theme:n})}).catch(function(){});{% endif %}});
 </script>
 {% if user %}{% set path = request.url.path %}
@@ -87,7 +103,7 @@ document.getElementById('themebtn').addEventListener('click',function(){var r=do
   <a href="/recipes" class="{{ 'on' if path.startswith('/recipes') or path.startswith('/my-recipes') or path == '/fridge' }}"><span aria-hidden="true">☰</span>Рецепти</a>
   <a href="/menu" class="{{ 'on' if path == '/menu' }}"><span aria-hidden="true">▦</span>Меню</a>
   <a href="/shopping" class="{{ 'on' if path == '/shopping' }}"><span aria-hidden="true">🛒</span>Покупки</a>
-  <a href="/cabinet" class="{{ 'on' if path in ('/cabinet', '/family', '/household', '/favorites', '/guide', '/settings', '/help', '/prices') }}"><span aria-hidden="true">◎</span>Кабінет</a>
+  <a href="/cabinet" class="{{ 'on' if path in ('/cabinet', '/family', '/household', '/favorites', '/guide', '/settings', '/help', '/prices', '/support', '/admin') }}"><span aria-hidden="true">◎</span>Кабінет</a>
 </nav>{% endif %}
 {% if user %}<script src="/js/{{ lang }}/quick.js?v={{ v }}" defer></script>{% endif %}
 {% block scripts %}{% endblock %}

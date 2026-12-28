@@ -25,6 +25,7 @@ from sqlalchemy import delete, func, select
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import agent as cb_agent
+from . import assist, faq, ops
 from . import fridge_scan, geo, i18n, importer, prices, kitchen, share, shops
 from .db import (USER_TABLES, ChatMessage, Favorite, FamilyMember, Household, HouseholdMember, OwnRecipe, RecipeNote,
                  SessionLocal, ShoppingItem, User, household_of, note_of, notes_of, shop_users,
@@ -48,13 +49,31 @@ SHARED_KEY = _clean_key(os.getenv("CHEFBOT_SHARED_KEY", ""))
 SHARED_DAILY = max(1, int(os.getenv("CHEFBOT_SHARED_DAILY", "30") or 30))
 
 
+def _quota_key(user_id: int) -> str:
+    return f"quota:{user_id}:{ops.today()}"
+
+
 def shared_used_today(user_id: int) -> int:
-    """Скільки запитів людина вже зробила сьогодні (UTC) — рахуємо її повідомлення в чаті."""
-    from datetime import datetime, timezone
-    start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-    with SessionLocal() as s:
-        return s.scalar(select(func.count(ChatMessage.id)).where(
-            ChatMessage.user_id == user_id, ChatMessage.role == "user", ChatMessage.created_at >= start)) or 0
+    """Скільки запитів до спільної нейромережі людина вже зробила сьогодні (UTC).
+    Окремий лічильник: очищення історії чату ліміт не обнуляє."""
+    return ops.peek(_quota_key(user_id))
+
+
+def take_shared(user_id: int) -> str:
+    """Бере один запит зі спільного ключа. Повертає "" — можна, інакше причину відмови."""
+    if not ops.take(_quota_key(user_id), SHARED_DAILY):
+        return "shared_out"
+    if ops.SHARED_TOTAL and not ops.take(f"shared:{ops.today()}", ops.SHARED_TOTAL):
+        ops.give_back(_quota_key(user_id))
+        return "shared_total_out"
+    if not ops.SHARED_TOTAL:
+        ops.bump(f"shared:{ops.today()}")
+    return ""
+
+
+def give_back_shared(user_id: int) -> None:
+    ops.give_back(_quota_key(user_id))
+    ops.give_back(f"shared:{ops.today()}")
 
 
 def chat_key(user: User) -> tuple[str | None, bool]:
@@ -80,6 +99,7 @@ async def lifespan(_app):
         if not HAS_ENCRYPTION_KEY:
             raise RuntimeError("Задайте змінну ENCRYPTION_KEY на хостингу: нею шифруються всі дані користувачів.")
     init_db()
+    ops.cleanup()
     yield
 
 
@@ -89,7 +109,7 @@ SESSION_DAYS = 180
 SHORT_SESSION = 12 * 3600
 # Сторінки, на які повертаємо людину після повторного входу.
 RESUME_PATHS = ("/fridge", "/household", "/chat", "/recipes", "/my-recipes", "/menu", "/favorites", "/cabinet", "/family", "/shopping",
-                "/guide", "/settings", "/help", "/prices")
+                "/guide", "/settings", "/help", "/prices", "/support")
 
 app = FastAPI(title="ChefBot", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=APP_SECRET, session_cookie="chefbot_session",
@@ -165,7 +185,7 @@ def csrf_token(request: Request) -> str:
 
 
 def check_csrf(request: Request, token: str | None):
-    if not token or not secrets.compare_digest(token, request.session.get("csrf", "")):
+    if not token or not secrets.compare_digest(token.encode(), request.session.get("csrf", "").encode()):
         raise HTTPException(status_code=400, detail="Сесія застаріла. Оновіть сторінку і спробуйте ще раз.")
 
 
@@ -178,7 +198,20 @@ def current_user(request: Request) -> User | None:
         request.session.clear()
         return None
     with SessionLocal() as s:
-        return s.get(User, user_id)
+        user = s.get(User, user_id)
+    if user is None:
+        return None
+    pv = request.session.get("pv")
+    if pv is None:                                   # сеанс, відкритий до цього оновлення, — лишається чинним
+        request.session["pv"] = password_mark(user)
+    elif pv != password_mark(user):                  # пароль змінено — старі сеанси на інших пристроях закриваються
+        request.session.clear()
+        return None
+    return user
+
+
+def password_mark(user: User) -> str:
+    return blind_index("session:" + user.password_hash)[:16]
 
 
 def safe_next(value: str | None) -> str:
@@ -211,6 +244,8 @@ def start_session(request: Request, user_id: int, remember: bool = True):
     """Позначка «Запам'ятати мене» є у формі (remember_box); клієнт без неї отримує звичайний довгий сеанс."""
     request.session.clear()
     request.session["user_id"] = user_id
+    with SessionLocal() as s:
+        request.session["pv"] = password_mark(s.get(User, user_id))
     if not remember:
         request.session["exp"] = int(time.time()) + SHORT_SESSION
 
@@ -343,6 +378,7 @@ def register(request: Request, username: str = Form(...), password: str = Form(.
         s.add(user)
         s.flush()
         user_id = user.id
+    ops.stat("register")
     start_session(request, user_id, remember=bool(remember) or not remember_box)
     if get_lang(request) != i18n.DEFAULT:
         with SessionLocal.begin() as s:
@@ -362,10 +398,15 @@ def login_page(request: Request, next: str = ""):
 def login(request: Request, username: str = Form(...), password: str = Form(...), csrf: str = Form(None),
           remember: str = Form(None), remember_box: str = Form(None), next: str = Form("")):
     check_csrf(request, csrf)
+    who = blind_index(username)
+    if ops.too_many("login", who, 10):
+        return render(request, "auth.html", mode="login", error="Забагато спроб. Спробуйте за 15 хвилин.", next=safe_next(next))
     with SessionLocal() as s:
-        user = s.scalar(select(User).where(User.username_hash == blind_index(username)))
+        user = s.scalar(select(User).where(User.username_hash == who))
     if not user or not verify_password(password, user.password_hash):
+        ops.failed("login", who)
         return render(request, "auth.html", mode="login", error="Невірний логін або пароль.", next=safe_next(next))
+    ops.stat("login")
     start_session(request, user.id, remember=bool(remember) or not remember_box)
     resp = redirect(after_login_url(user.id, next, "/chat" if user.api_key_enc or SHARED_KEY else "/settings"))
     with SessionLocal() as s:
@@ -420,7 +461,7 @@ def chat_page(request: Request, user: User = Depends(require_user), ready: int =
     history = [{"role": m.role, "content": m.content, "tools": split_list(m.tools)} for m in rows]
     own = bool(user.api_key_enc)
     quota = None if own or not SHARED_KEY else max(0, SHARED_DAILY - shared_used_today(user.id))
-    return render(request, "chat.html", history=history, has_key=own or bool(SHARED_KEY), own_key=own, quota=quota,
+    return render(request, "chat.html", history=history, no_code=len(rows) >= 2 and not care.has_code(user.id), has_key=own or bool(SHARED_KEY), own_key=own, quota=quota,
                   quota_total=SHARED_DAILY, side=side_data(user.id),
                   ready=ready, added=added, **chat_mood(user))
 
@@ -480,24 +521,69 @@ def api_chat(request: Request, body: ChatIn, user: User = Depends(require_user))
         return jresp(request, {"error": "Порожнє повідомлення."}, status_code=400)
     if len(text) > MAX_MESSAGE_CHARS:
         return jresp(request, {"error": f"Повідомлення задовге (максимум {MAX_MESSAGE_CHARS} символів)."}, status_code=400)
-    api_key, shared = chat_key(user)
-    if not api_key:
-        return jresp(request, {"error": "Спершу додайте свій Gemini API-ключ у «Налаштуваннях»."}, status_code=400)
-    if shared and shared_used_today(user.id) >= SHARED_DAILY:
-        return jresp(request, {"error": f"Сьогоднішні {SHARED_DAILY} безкоштовних запитів вичерпано. Додайте свій ключ Gemini "
-                                      "в «Налаштуваннях» — і лімітів не буде, або повертайтеся завтра.", "limit": True},
-                            status_code=429)
-
-    reply = cb_agent.answer(user.id, api_key, user.model_id, text, lang=get_lang(request))
-    api_failed = reply.fixed and "помилка API" in reply.tools
+    reply, shared = answer_somehow(user, text, get_lang(request))
+    api_failed = "помилка API" in reply.tools
     with SessionLocal.begin() as s:
         if not api_failed:  # помилки API в історію не пишемо — «Спитати ще раз» надішле те саме
             s.add(ChatMessage(user_id=user.id, role="user", content=text))
             s.add(ChatMessage(user_id=user.id, role="assistant", content=reply.text,
                               tools=",".join(reply.tools), is_fixed=reply.fixed))
-    quota = (SHARED_DAILY - shared_used_today(user.id)) if shared else None
+    quota = max(0, SHARED_DAILY - shared_used_today(user.id)) if shared else None
+    if CODE_TAG in reply.tools or api_failed:       # відповідь самого коду складається з рядків бази — перекладаємо кожен
+        reply.text = assist.translate(reply.text, get_lang(request))
     return jresp(request, {"reply": reply.text, "tools": reply.tools, "corrected": reply.corrected, "side": side_data(user.id), "quota": quota,
             "error": api_failed, "retryable": reply.retryable, "model": reply.model, "debug": reply.debug})
+
+
+CODE_TAG = "без нейромережі"
+WHY = {"shared_out": "Безкоштовні запити до нейромережі на сьогодні використано, завтра будуть нові. Відповідаю з бази рецептів.",
+       "shared_total_out": "Нейромережа сьогодні вже допомогла дуже багатьом і відновиться завтра. Відповідаю з бази рецептів."}
+
+
+def code_reply(user: User, text: str, why: str = "") -> cb_agent.Reply:
+    """Відповідь самим кодом. Перевірка безпеки (гостра алергія, мед немовлятам…) діє й тут."""
+    ops.stat("chat_code")
+    flag = cb_agent.safety_precheck(text)
+    if flag:
+        return cb_agent.Reply(cb_agent.FIXED_REPLIES[flag], ["pre-check: " + flag], fixed=True)
+    pool, family, _, profile = user_pool(user.id)
+    return cb_agent.Reply(assist.answer(text, pool, family, profile, WHY.get(why)), [CODE_TAG], fixed=True)
+
+
+def answer_somehow(user: User, text: str, lang: str) -> tuple[cb_agent.Reply, bool]:
+    """Власний ключ → спільний ключ → код. Людина завжди отримує відповідь, навіть коли нейромережа недоступна."""
+    own = decrypt_key(user.api_key_enc)
+    failed = None
+    for key, shared in ((own, False), (SHARED_KEY, True)):
+        if not key:
+            continue
+        if shared and (why := take_shared(user.id)):
+            ops.stat(why)
+            break
+        reply = cb_agent.answer(user.id, key, user.model_id, text, lang=lang)
+        if "помилка API" not in reply.tools:
+            if shared and reply.fixed:               # спрацював pre-check, модель не викликалась — запит не рахуємо
+                give_back_shared(user.id)
+            ops.stat("chat_ai" if not reply.fixed else "chat_code")
+            return reply, shared
+        if shared:
+            give_back_shared(user.id)
+        codes = sorted(set(re.findall(r"\b[45]\d\d\b", " ".join(str(a.get("error") or "") for a in reply.debug.get("attempts") or []))))
+        ops.stat("ai_fail")
+        ops.record_error(None, f"чат · {'спільний' if shared else 'власний'} ключ · {', '.join(codes) or 'без коду'}", BUILD, kind="AIUnavailable")
+        failed, why = failed or (reply, shared), ""
+    else:
+        why = ""
+    plain = code_reply(user, text, why)
+    if not failed:
+        return plain, bool(SHARED_KEY) and not own
+    first, was_shared = failed
+    if CODE_TAG in plain.tools and first.retryable:
+        # збій тимчасовий: даємо корисну відповідь одразу й лишаємо кнопку «Спитати ще раз»
+        first.text = plain.text if was_shared else first.text + "\n\n" + plain.text
+    elif was_shared:                                  # спільний ключ зламано — людина тут ні до чого
+        first.text = plain.text
+    return first, was_shared
 
 
 @app.post("/chat/clear")
@@ -668,7 +754,7 @@ def cabinet_page(request: Request, user: User = Depends(require_user), saved: in
     fav_cards = [card(r, family, favs, profile) for r in pool if r["key"] in favs]
     own = [r for r in pool if r.get("own")]
     suitable = sum(1 for r in pool if not kitchen.conflicts(r, family, profile))
-    return render(request, "cabinet.html", p=profile, family=family, diets=kitchen.DIETS, skills=SKILLS, times=TIMES,
+    return render(request, "cabinet.html", is_admin=care.is_admin(user), has_code=care.has_code(user.id), p=profile, family=family, diets=kitchen.DIETS, skills=SKILLS, times=TIMES,
                   favs=fav_cards[:4], fav_total=len(fav_cards), own_total=len(own), shop_total=len(shop),
                   suitable=suitable, total=len(pool), saved=saved, servings=user.default_servings,
                   since=user.created_at)
@@ -1115,6 +1201,14 @@ def _fridge_flash(user_id: int, kind: str, text: str, **extra) -> None:
         update_prefs(s, user_id, fridge_flash={"kind": kind, "text": text, **extra})
 
 
+FRAMES_OUT = "Сканування на сьогодні вичерпано, завтра буде знову. Продукти можна вибрати кнопками нижче."
+
+
+def take_frame() -> bool:
+    """Кадри холодильника мають окрему спільну стелю, щоб камера не з'їла запити чату."""
+    return not ops.SHARED_FRAMES_TOTAL or ops.take(f"frames:{ops.today()}", ops.SHARED_FRAMES_TOTAL)
+
+
 @app.post("/fridge/scan")
 async def fridge_scan_photos(request: Request, photos: list[UploadFile] = File(default=[]), replace: str = Form(None),
                              csrf: str = Form(None), user: User = Depends(require_user)):
@@ -1140,8 +1234,12 @@ async def fridge_scan_photos(request: Request, photos: list[UploadFile] = File(d
         if not ready:
             raise fridge_scan.ScanError("Додайте хоча б одне фото холодильника.")
         models = [user.model_id] + [m for m in cb_agent.MODEL_CHAIN if m != user.model_id]
+        if shared and not take_frame():
+            raise fridge_scan.ScanError(FRAMES_OUT)
         found = await run_in_threadpool(fridge_scan.recognize, ready, api_key, models)
+        ops.stat("scan_ok")
     except fridge_scan.ScanError as e:
+        ops.stat("scan_fail")
         _fridge_flash(user.id, "err", str(e))
         return redirect("/fridge#smart")
     now = datetime.now(timezone.utc).isoformat(timespec="minutes")
@@ -1175,11 +1273,15 @@ async def fridge_live_frame(request: Request, user: User = Depends(require_user)
     if shared and frames >= fridge_scan.SHARED_DAILY_FRAMES:
         return JSONResponse({"error": "Зі спільним ключем ліміт живого сканування на сьогодні вичерпано. "
                                       "Додайте власний ключ Gemini у Налаштуваннях.", "stop": True}, status_code=429)
+    if shared and not take_frame():
+        return JSONResponse({"error": FRAMES_OUT, "stop": True}, status_code=429)
     try:
         jpg = fridge_scan.prepare(raw, fridge_scan.LIVE_SIDE)
         models = [user.model_id] + [m for m in cb_agent.MODEL_CHAIN if m != user.model_id]
         found = await run_in_threadpool(fridge_scan.recognize, [jpg], api_key, models, True)
+        ops.stat("scan_ok")
     except fridge_scan.ScanError as e:
+        ops.stat("scan_fail")
         return JSONResponse({"error": str(e)}, status_code=502)
     now = datetime.now(timezone.utc).isoformat(timespec="minutes")
     inv = [] if body.get("replace") else (pr.get("fridge_inv") or [])
@@ -1416,7 +1518,7 @@ def share_page(request: Request, key: str):
 def help_page(request: Request):
     showcase = [recipe_view(r) for r in kitchen.RECIPES]
     cats = sorted({x["cat"] for x in showcase if x["cat"]})
-    return render(request, "help.html", total=len(kitchen.RECIPES), showcase=showcase, cats=cats)
+    return render(request, "help.html", daily=SHARED_DAILY, total=len(kitchen.RECIPES), showcase=showcase, cats=cats)
 
 
 # ── Довідник ─────────────────────────────────────────────────────────────────
@@ -1430,7 +1532,7 @@ def guide_page(request: Request, user: User = Depends(require_user)):
 @app.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request, user: User = Depends(require_user), welcome: int = 0, saved: int = 0, error: str = ""):
     return render(request, "settings.html", masked=mask_key(decrypt_key(user.api_key_enc)),
-                  has_key=bool(user.api_key_enc), model_id=user.model_id, models=cb_agent.MODEL_CHAIN,
+                  has_key=bool(user.api_key_enc), shared_on=bool(SHARED_KEY), daily=SHARED_DAILY, has_code=care.has_code(user.id), model_id=user.model_id, models=cb_agent.MODEL_CHAIN,
                   welcome=welcome, saved=saved, error=error, keys_url=AISTUDIO_KEYS_URL)
 
 
@@ -1484,3 +1586,11 @@ def account_delete(request: Request, password: str = Form(...), csrf: str = Form
         s.execute(delete(User).where(User.id == user.id))
     request.session.clear()
     return redirect("/register")
+
+
+from . import care  # noqa: E402  — наприкінці: care використовує функції цього модуля
+
+app.include_router(care.router)
+app.add_exception_handler(Exception, care.on_crash)
+app.add_exception_handler(care.HTTPError, care.on_http_error)
+app.add_exception_handler(care.BadForm, care.on_http_error)

@@ -46,10 +46,11 @@
   <section class="chat card h-chat" id="m-chat">
     <p class="eyebrow">Запитати ChefBot</p>
     {% if not has_key %}
-    <p class="alert">Щоб почати, створіть свій безкоштовний ключ Gemini — це 1 хвилина. <a href="/settings">Створити ключ →</a></p>
+    <p class="quota">Нейромережу ще не підключено, тож ChefBot відповідає з бази рецептів. Для розмови вільними словами можна додати <a href="/settings">свій ключ Gemini →</a></p>
     {% elif quota is not none %}
-    <p class="quota" id="quota">Можна питати одразу: сьогодні ще <b id="quota-n">{{ quota }}</b> з {{ quota_total }} безкоштовних запитів. Свій ключ Gemini — без лімітів: <a href="/settings">додати →</a></p>
+    <p class="quota" id="quota">Можна питати одразу: сьогодні ще <b id="quota-n">{{ quota }}</b> з {{ quota_total }} безкоштовних запитів до нейромережі. Далі ChefBot відповідатиме з бази рецептів.</p>
     {% endif %}
+    {% if no_code %}<p class="muted small">Щоб не втратити кабінет, <a href="/settings#recovery">створіть код відновлення пароля →</a></p>{% endif %}
     {% if added %}<p class="ok">Інгредієнти додано в <a href="/shopping">Покупки</a>.</p>{% endif %}
     {% if ready %}<p class="ok">Ключ підключено. ChefBot готовий — запитайте, що приготувати.</p>{% endif %}
     <div id="messages" class="messages" aria-live="polite">{% if not history %}
@@ -72,8 +73,8 @@
       <button type="button" class="chip">Додай лосося в медово-гірчичному соусі в покупки на 4 порції</button>
     </div>
     <form id="chatform" class="composer">
-      <textarea id="input" rows="2" maxlength="2000" placeholder="Напишіть, що хочете приготувати…" {{ 'disabled' if not has_key }}></textarea>
-      <button class="btn" id="send" {{ 'disabled' if not has_key }}>Надіслати</button>
+      <textarea id="input" rows="2" maxlength="2000" placeholder="Напишіть, що хочете приготувати…" ></textarea>
+      <button class="btn" id="send" >Надіслати</button>
     </form>
     <form method="post" action="/chat/clear" class="hc-clear" onsubmit="return confirm('Видалити всю історію чату?')">
       <input type="hidden" name="csrf" value="{{ csrf }}">

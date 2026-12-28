@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Відновлення пароля · ChefBot{% endblock %}
+{% block mainclass %}page narrow{% endblock %}
+{% block content %}
+<p class="eyebrow">Вхід до кабінету</p><h1>Новий пароль</h1>
+{% if error %}<p class="alert">{{ error }}</p>{% endif %}
+{% if mode == 'expired' %}
+<section class="card"><p>Посилання вже використано або його термін минув. Попросіть нове.</p><p><a class="btn" href="/login">До входу</a></p></section>
+{% else %}
+<form method="post" action="{{ '/recover' if mode == 'code' else '/reset/' ~ token }}" class="card form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if mode == 'code' %}
+  <label>Логін<input name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required maxlength="40"></label>
+  <label>Код відновлення<input name="code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" required maxlength="40" placeholder="XXXX-XXXX-XXXX-XXXX"></label>
+  {% endif %}
+  <label>Новий пароль<input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
+  <p class="muted small">Щонайменше 8 символів. На інших пристроях потрібно буде увійти знову.</p>
+  <button class="btn">Зберегти новий пароль</button>
+</form>
+{% if mode == 'code' %}
+<section class="card"><h2>Немає коду?</h2>
+  <p class="muted small">Попросіть у людини, яка запросила вас у ChefBot, одноразове посилання для нового пароля. Ваші рецепти, родина й покупки збережуться.</p>
+  <p class="muted small"><a href="/login">← До входу</a></p></section>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -50,7 +50,8 @@
     <section class="card">
       <h2>Кабінет</h2>
       <p class="small muted">Логін: <b>{{ user.username }}</b>{% if since %} · з {{ since.strftime('%d.%m.%Y') }}{% endif %}</p>
-      <div class="actions"><a class="btn ghost" href="/my-recipes/new">+ Мій рецепт</a><a class="btn ghost" href="/settings">Ключ і модель</a></div>
+      <div class="actions"><a class="btn ghost" href="/my-recipes/new">+ Мій рецепт</a><a class="btn ghost" href="/settings">Налаштування</a><a class="btn ghost" href="/support">Підтримка</a>{% if is_admin %}<a class="btn ghost" href="/admin">Стан застосунку</a>{% endif %}</div>
+      {% if not has_code %}<p class="small"><a href="/settings#recovery">Створити код відновлення пароля →</a></p>{% endif %}
       <form method="post" action="/logout" class="cab-out"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost">Вийти з кабінету</button></form>
     </section>
   </div>
