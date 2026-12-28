@@ -49,6 +49,8 @@ input, select, textarea { min-width: 0; width: 100%; font: inherit; font-weight:
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
 label.check { flex-direction: row; align-items: center; font-weight: 400; gap: 7px; }
 label.check input { width: auto; }
+/* «Приховане» справді приховане: без цього .btn { display } показував неробочі кнопки */
+[hidden] { display: none !important; }
 .btn { font: inherit; font-weight: 600; background: #1D1915; color: #F4EDE1; border: 1px solid #1D1915; border-radius: 999px;
   padding: 10px 20px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; justify-content: center; }
 :root[data-theme="dark"] .btn { background: #C9A84C; color: #17130E; border-color: #C9A84C; }

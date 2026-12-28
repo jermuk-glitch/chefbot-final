@@ -388,3 +388,9 @@ def test_camera_refusal_is_counted_without_details():
     places = [e["place"] for e in ops.errors() if e["kind"] == "CameraIssue"]
     assert ops.stats(ops.today())["cam_fail"] == before + 2
     assert "холодильник · доступ заборонено · вбудований браузер" in places and not any("Марійка" in p for p in places)
+
+
+def test_hidden_really_hides_buttons():
+    """.btn задає display, тому без цього правила кнопка живого сканування була видима там, де камера не працює."""
+    css = Browser().c.get("/static/style.css").text
+    assert "[hidden] { display: none !important; }" in css
