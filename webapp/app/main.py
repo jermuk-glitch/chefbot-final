@@ -25,7 +25,7 @@ from sqlalchemy import delete, func, select
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import agent as cb_agent
-from . import fridge_scan, geo, i18n, importer, prices, kitchen, share, shops
+from . import fridge_scan, geo, ua_places, i18n, importer, prices, kitchen, share, shops
 from .db import (USER_TABLES, ChatMessage, Favorite, FamilyMember, Household, HouseholdMember, OwnRecipe, RecipeNote,
                  SessionLocal, ShoppingItem, User, household_of, note_of, notes_of, shop_users,
                  family_of, favorites_of, get_or_create_profile, init_db, menu_of, own_recipes_of, prefs_of, profile_of, save_menu,
@@ -854,19 +854,28 @@ def api_places(request: Request, q: str = "", user: User = Depends(require_user)
     if len(hits) >= 60:                       # не більше 60 запитів на хвилину від однієї людини
         return jresp(request, {"places": [], "error": "Забагато запитів — зачекайте хвилину."}, status_code=429)
     _place_hits[user.id] = hits + [now]
-    q = " ".join(q.split())[:80]
-    local = [{"name": c[0], "label": f"{c[0]}, Україна", "country": "Україна", "cc": "UA", "kind": "місто",
-              "lat": c[1], "lng": c[2]} for c in prices.CITIES.values() if q and c[0].lower().startswith(q.lower())]
+    q = geo.clean(q)
+    with SessionLocal() as s:
+        saved = (prefs_of(s, user.id).get("loc") or {})
+    near = (saved["lat"], saved["lng"]) if saved.get("lat") is not None else None
+    lang = get_lang(request)
+    # 1) власний довідник: усі міста, смт, селища й села України — миттєво й без зовнішніх сервісів
+    directory = [dict(p, kind=i18n.tr(p["kind"], lang)) for p in ua_places.search(q, near)]
+    local = directory or [
+        {"name": c[0], "label": f"{c[0]}, Україна", "country": "Україна", "cc": "UA", "kind": i18n.tr("місто", lang),
+         "lat": c[1], "lng": c[2]} for c in prices.CITIES.values() if q and c[0].lower().startswith(q.lower())]
+    # 2) відкрита карта (Photon / Nominatim) — інші країни й те, чого немає в довіднику
     try:
-        with SessionLocal() as s:
-            saved = (prefs_of(s, user.id).get("loc") or {})
-        near = (saved["lat"], saved["lng"]) if saved.get("lat") is not None else None
-        lang = get_lang(request)
-        places = [dict(p, kind=i18n.tr(p["kind"], lang)) for p in geo.search(q, lang, near)]
-    except Exception as e:  # геокодер недоступний — лишаються великі міста України з власного списку
+        online = [dict(p, kind=i18n.tr(p["kind"], lang)) for p in geo.search(q, lang, near)]
+    except Exception as e:
         print(f"[ChefBot] places: {type(e).__name__}: {e}")
-        return {"places": local, "offline": True}
-    return {"places": places or local}
+        return {"places": local, "offline": not directory}   # offline — браузер спробує карту напряму
+    merged = list(local)
+    for p in online:      # той самий пункт з карти — пропускаємо (≈ до 2 км і та сама назва)
+        if not any(m["name"].lower() == p["name"].lower() and abs(m["lat"] - p["lat"]) < 0.02
+                   and abs(m["lng"] - p["lng"]) < 0.03 for m in merged):
+            merged.append(p)
+    return {"places": merged[:10]}
 
 
 @app.get("/prices", response_class=HTMLResponse)

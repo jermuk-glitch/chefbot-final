@@ -691,6 +691,13 @@ OVERPASS_LVIV = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "ove
 
 
 @pytest.fixture(autouse=True)
+def no_ua_directory(monkeypatch):
+    """За замовчуванням тести не бачать власного довідника — його перевіряє окремий тест."""
+    from app import ua_places
+    monkeypatch.setattr(ua_places, "_rows", [])
+
+
+@pytest.fixture(autouse=True)
 def fake_map(monkeypatch):
     """Карта магазинів без мережі: справжня відповідь Overpass для центру Львова."""
     from app import shops
@@ -1154,3 +1161,40 @@ def test_geo_prefixes_and_nominatim_fallback(monkeypatch):
     assert rows == [{"name": "Вапнярка", "label": "Вапнярка, Тульчинський район, Вінницька область, Україна",
                      "country": "Україна", "cc": "UA", "kind": "місто", "lat": 48.5312, "lng": 28.7468}]
     assert geo.clean("с. Буки") == "Буки" and geo.clean("м.Броди") == "м.Броди" and geo.clean("Сміла") == "Сміла"
+
+
+UA_SAMPLE = [("Вапнярка", "town", "UA-05", 48.5312383, 28.7468189, "Тульчин"),
+             ("Вапнярки", "village", "UA-05", 48.5904224, 28.6736145, "Тульчин"),
+             ("Вапнярка", "village", "UA-51", 46.959264, 30.0321996, "Роздільна"),
+             ("Вапнярка", "village", "UA-51", 46.571041, 30.8915, "Одеса"),
+             ("Буки", "village", "UA-18", 50.2, 29.1, "Брусилів"), ("Буки", "village", "UA-18", 50.8, 28.3, "Коростень"),
+             ("Буки", "town", "UA-71", 49.08, 30.4, "Маньківка"), ("Нова Ушиця", "town", "UA-68", 48.837, 27.273, "Кам'янець-Подільський"),
+             ("Броди", "town", "UA-46", 50.0833, 25.1438, "Броди"), ("Кам'янське", "city", "UA-12", 48.51, 34.61, "Кам'янське")]
+
+
+def test_own_ukrainian_places_directory(browser, monkeypatch):
+    from app import ua_places, geo
+    monkeypatch.setattr(ua_places, "_rows", [(ua_places.norm(r[0]),) + r for r in UA_SAMPLE])
+    v = ua_places.search("смт Вапнярка".split(" ", 1)[1])
+    assert v[0]["label"] == "Вапнярка, Вінницька область, Україна" and v[0]["kind"] == "місто"
+    assert [x["label"] for x in v[1:3]] == ["Вапнярка, поруч: Роздільна, Одеська область, Україна",
+                                            "Вапнярка, поруч: Одеса, Одеська область, Україна"]
+    assert [x["name"] for x in ua_places.search("вапн")][:2] == ["Вапнярка", "Вапнярка"]
+    assert [x["label"] for x in ua_places.search("Буки Черкаська")] == ["Буки, Черкаська область, Україна"]
+    assert ua_places.search("буки", near=(50.8, 28.3))[1]["label"].startswith("Буки, поруч: Коростень")
+    assert ua_places.search("нова уш")[0]["name"] == "Нова Ушиця"
+    assert ua_places.search("Кам’янське")[0]["name"] == "Кам'янське"           # будь-який апостроф
+    # через API: довідник працює, навіть коли зовнішні карти недоступні
+    def down(*a, **k):
+        raise RuntimeError("offline")
+    monkeypatch.setattr(geo, "search", down)
+    browser.register(uname())
+    d = browser.c.get("/api/places", params={"q": "смт Вапнярка"}).json()
+    assert d["places"][0]["label"] == "Вапнярка, Вінницька область, Україна" and not d.get("offline")
+    # онлайн-результат того самого місця не дублюється, іноземний — додається
+    monkeypatch.setattr(geo, "search", lambda q, lang, near: [
+        {"name": "Броди", "label": "Броди, Золочівський район, Львівська область, Україна", "country": "Україна", "cc": "UA",
+         "kind": "місто", "lat": 50.0833, "lng": 25.1437},
+        {"name": "Brody", "label": "Brody, Lubuskie, Polska", "country": "Polska", "cc": "PL", "kind": "місто", "lat": 51.79, "lng": 14.77}])
+    d = browser.c.get("/api/places", params={"q": "Броди"}).json()
+    assert [p["label"] for p in d["places"]] == ["Броди, Львівська область, Україна", "Brody, Lubuskie, Polska"]
