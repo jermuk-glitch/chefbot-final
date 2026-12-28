@@ -1,0 +1,54 @@
+{
+ "at": "2026-12-28T03:27+00:00",
+ "up": true,
+ "seconds": 0.46,
+ "pages": {
+  "/login": 200,
+  "/help": 200,
+  "/recover": 200,
+  "/r/r09": 200
+ },
+ "status": {
+  "ok": true,
+  "db": "ok",
+  "support_topics": {},
+  "build": "df91414db947",
+  "day": "2026-12-28",
+  "problems": [],
+  "shared_key": true,
+  "shared_used": 0,
+  "shared_total": 500,
+  "support_waiting": 0,
+  "today": {
+   "chat_ai": 0,
+   "chat_code": 0,
+   "ai_fail": 0,
+   "scan_ok": 0,
+   "scan_fail": 0,
+   "http_5xx": 0,
+   "js_error": 0,
+   "net_fail": 0,
+   "shared_out": 0,
+   "shared_total_out": 0,
+   "support": 0,
+   "support_auto": 0,
+   "support_more": 0
+  },
+  "yesterday": {
+   "chat_ai": 0,
+   "chat_code": 0,
+   "ai_fail": 0,
+   "scan_ok": 0,
+   "scan_fail": 0,
+   "http_5xx": 0,
+   "js_error": 0,
+   "net_fail": 0,
+   "shared_out": 0,
+   "shared_total_out": 0,
+   "support": 0,
+   "support_auto": 0,
+   "support_more": 0
+  },
+  "errors_24h": []
+ }
+}
