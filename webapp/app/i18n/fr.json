@@ -2966,5 +2966,9 @@
 "Мій": "Mon",
 "кабінет": "compte",
 "— додайте кожного, хто їсть: ім'я, алергії (горіхи, глютен, молоко, яйця, риба, морепродукти, мед, кунжут), вегетаріанець чи ні.": "— ajoutez chaque convive : prénom, allergies (noix, gluten, lait, œufs, poisson, fruits de mer, miel, sésame), végétarien ou non.",
-"Забагато невдалих спроб. Спробуйте за 15 хвилин.": "Trop de tentatives échouées. Réessayez dans 15 minutes."
+"Забагато невдалих спроб. Спробуйте за 15 хвилин.": "Trop de tentatives échouées. Réessayez dans 15 minutes.",
+"ChefBot відповів на ваше звернення.": "ChefBot a répondu à votre demande.",
+"Не пишіть тут пароль чи ключ. Спершу відповідає сам ChefBot за допомогою Google Gemini. Звернення зберігається зашифрованим.": "N'écrivez ici ni mot de passe ni clé. ChefBot répond d'abord, avec l'aide de Google Gemini. La demande est conservée chiffrée.",
+"Автоматична відповідь": "Réponse automatique",
+"Не допомогло": "Cela n'a pas aidé"
 }

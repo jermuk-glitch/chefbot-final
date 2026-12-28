@@ -8,15 +8,15 @@
   {% set td = table[days[0]] %}<div class="card"><span class="stat">{{ td.visitors }}</span><span>людей сьогодні · відвідувань {{ td.visits }}{% if td.visitors %} · у середньому {{ (td.minutes / td.visitors)|round|int }} хв на людину{% endif %}</span></div>
   <div class="card"><span class="stat">{{ people.total }}</span><span>кабінетів усього, з власним ключем: {{ people.own_key }}</span></div>
   <div class="card"><span class="stat">{{ st.shared_used }}</span><span>запитів до спільної нейромережі сьогодні{% if st.shared_total %} з {{ st.shared_total }}{% endif %}</span></div>
-  <div class="card"><span class="stat">{{ tickets|length }}</span><span>звернень чекають на відповідь</span></div>
+  <div class="card"><span class="stat">{{ tickets|length }}</span><span>звернень потребують саме вас</span></div>
 </div>
 {% if not st.shared_key %}<p class="alert">Спільний ключ не задано: у людей без власного ключа нейромережа не працює. Додайте CHEFBOT_SHARED_KEY на Render.</p>{% endif %}
 <section class="card" id="support"><h2>Звернення</h2>
   {% for t in tickets %}<form method="post" action="/admin/support/{{ t.id }}" class="form sup">
-    <input type="hidden" name="csrf" value="{{ csrf }}"><p class="muted small">№{{ t.id }} · {{ t.at }}</p><p data-notr>{{ t.text }}</p>
+    <input type="hidden" name="csrf" value="{{ csrf }}"><p class="muted small">№{{ t.id }} · {{ t.at }}</p><p data-notr>{{ t.text }}</p>{% if t.tried %}<p class="muted small">Автовідповідь не допомогла: <span data-notr>{{ t.tried }}</span></p>{% endif %}
     <textarea name="reply" rows="3" aria-label="Відповідь" placeholder="Ваша відповідь">{{ t.hint.a if t.hint }}</textarea>
     <div class="actions"><button class="btn" name="action" value="reply">Відповісти</button><button class="btn ghost" name="action" value="close">Закрити без відповіді</button></div></form>
-  {% else %}<p class="muted">Нових звернень немає.</p>{% endfor %}
+  {% else %}<p class="muted">Нічого робити не треба: на решту звернень ChefBot відповів сам.</p>{% endfor %}
 </section>
 <section class="card" id="reset"><h2>Людина забула пароль</h2>
   {% if link %}<p class="ok">Посилання для «{{ link_for }}» діє 24 години, спрацює один раз. Надішліть його лише власнику кабінету.</p><p class="rlink" data-notr>{{ link }}</p>{% endif %}

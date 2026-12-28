@@ -94,7 +94,14 @@ def test_support_ticket_reply_and_privacy(monkeypatch):
     admin.register(a), user.register(uname()), stranger.register(uname())
     monkeypatch.setenv("CHEFBOT_ADMIN", a)
     page = user.c.post("/support", data={"text": "Я забула пароль <b>Марійка</b>", "csrf": user.csrf("/support")}).text
-    assert "Звернення отримано" in page and "одноразове посилання" in page and "<b>Марійка" not in page
+    assert "Автоматична відповідь" in page and "одноразове посилання" in page and "<b>Марійка" not in page
+    with SessionLocal() as s:
+        first = s.query(SupportTicket).order_by(SupportTicket.id.desc()).first()
+        assert first.status == "auto"
+    assert stranger.c.post(f"/support/{first.id}/more", data={"csrf": stranger.csrf("/support")}).status_code == 404
+    assert "Марійка" not in admin.c.get("/admin").text                                   # відповів сам — власницю не турбуємо
+    user.c.post(f"/support/{first.id}/more", data={"csrf": user.csrf("/support")})
+    assert "Марійка" in admin.c.get("/admin").text                                       # «Не допомогло» — передано їй
     assert "Марійка" not in stranger.c.get("/support").text
     with engine.connect() as c:
         from sqlalchemy import text
@@ -292,3 +299,46 @@ def test_sesame_and_kefir_guard_works_without_ai():
     fam = [{"name": "Оля", "allergies": ["молоко"], "vegetarian": False}]
     kefir = next(r for r in kitchen.RECIPES if any("кефір" in a[0].lower() for a in r["amounts"]))
     assert "Не підходить: Оля" in assist.answer("рецепт " + kefir["name"], kitchen.RECIPES, fam, {})
+
+
+def fake_gemini(monkeypatch, body, sent):
+    import json
+    from app import fridge_scan
+
+    class R:
+        status_code = 200
+        def json(self): return {"candidates": [{"content": {"parts": [{"text": json.dumps(body)}]}}]}
+    monkeypatch.setattr(fridge_scan, "_call", lambda m, k, p: sent.append(p) or R())
+
+
+def last_ticket():
+    with SessionLocal() as s:
+        return s.query(SupportTicket).order_by(SupportTicket.id.desc()).first()
+
+
+def test_support_answers_itself_or_leaves_for_owner(shared, monkeypatch):
+    sent, b = [], Browser()
+    b.register(uname())
+    send = lambda text: b.c.post("/support", data={"text": text, "csrf": b.csrf("/support")})
+    fake_gemini(monkeypatch, {"answered": True, "reply": "Відкрийте «Меню».", "topic": "menu"}, sent)
+    send("куди поділися мої страви на тиждень")
+    assert last_ticket().status == "auto" and last_ticket().reply == "Відкрийте «Меню»." and len(sent) == 1
+    fake_gemini(monkeypatch, {"answered": False, "reply": "Ми все виправили!", "topic": "recipes"}, sent)
+    send("у борщі переплутані кроки")
+    assert last_ticket().status == "open" and last_ticket().reply is None                 # невпевнена відповідь людині не показується
+    n = len(sent)
+    for text in ("поверніть кошти", "застосунок не показав алерген у супі", "після страви задихаюся", "хтось зламав мій кабінет"):
+        send(text)
+        assert last_ticket().status == "open", text
+    assert len(sent) == n                                                                  # такі звернення автомату не віддаємо
+    st = Browser().c.get("/status.json")
+    assert st.json()["support_topics"].get("menu") and "борщі" not in st.text
+
+
+def test_support_survives_broken_ai(shared, monkeypatch):
+    from app import fridge_scan
+    monkeypatch.setattr(fridge_scan, "_call", lambda *a: (_ for _ in ()).throw(OSError("нема мережі")))
+    b = Browser()
+    b.register(uname())
+    assert "Звернення отримано" in b.c.post("/support", data={"text": "щось дивне з фото", "csrf": b.csrf("/support")}).text
+    assert last_ticket().status == "open"

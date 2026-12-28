@@ -84,7 +84,7 @@ def failed(what: str, who: str) -> None:
 STATS = {"chat_ai": "відповіді нейромережі", "chat_code": "відповіді без нейромережі", "ai_fail": "збої нейромережі",
          "scan_ok": "сканування холодильника", "scan_fail": "збої сканування", "http_5xx": "помилки сервера",
          "visitors": "людей заходило", "visits": "відвідувань", "minutes": "хвилин у застосунку", "login": "входів з паролем",
-         "js_error": "збої в браузері", "net_fail": "обриви зв'язку", "register": "нові кабінети", "recovered": "відновлені паролі", "support": "звернення в підтримку",
+         "js_error": "збої в браузері", "net_fail": "обриви зв'язку", "register": "нові кабінети", "recovered": "відновлені паролі", "support": "звернення в підтримку", "support_auto": "з них відповів ChefBot", "support_more": "автовідповідь не допомогла",
          "shared_out": "вичерпано денний ліміт людини", "shared_total_out": "вичерпано спільну стелю"}
 
 
@@ -187,8 +187,12 @@ def status(build: str, shared_on: bool) -> dict:
         problems.append("errors")
     if waiting:
         problems.append("support_waiting")
-    ops_names = ("chat_ai", "chat_code", "ai_fail", "scan_ok", "scan_fail", "http_5xx", "js_error", "net_fail", "shared_out", "shared_total_out")
-    return {"ok": True, "db": "ok", "build": build, "day": day, "problems": problems,
+    ops_names = ("chat_ai", "chat_code", "ai_fail", "scan_ok", "scan_fail", "http_5xx", "js_error", "net_fail", "shared_out", "shared_total_out", "support", "support_auto", "support_more")
+    prefix = f"topic:{prev}:"
+    with SessionLocal() as s:
+        topics = {k.rsplit(":", 1)[-1]: v for k, v in s.execute(select(Counter.key, Counter.value).where(
+            (Counter.key.like(prefix + "%")) | (Counter.key.like(f"topic:{day}:%")))).all()}
+    return {"ok": True, "db": "ok", "support_topics": topics, "build": build, "day": day, "problems": problems,
             "shared_key": shared_on, "shared_used": used, "shared_total": SHARED_TOTAL, "support_waiting": waiting,
             "today": {k: now[k] for k in ops_names}, "yesterday": {k: before[k] for k in ops_names},
             "errors_24h": errs[:20]}

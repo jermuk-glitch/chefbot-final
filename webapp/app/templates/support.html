@@ -3,17 +3,18 @@
 {% block mainclass %}page narrow{% endblock %}
 {% block content %}
 <p class="eyebrow">Мій кабінет</p><h1>Підтримка</h1>
-{% if error %}<p class="alert">{{ error }}</p>{% elif sent %}<p class="ok">Звернення отримано. Відповідь з'явиться на цій сторінці.</p>{% endif %}
-{% if hint %}<section class="card"><p class="eyebrow">Можливо, допоможе вже зараз</p><h2>{{ hint.q }}</h2><p>{{ hint.a }}</p><a class="btn ghost" href="{{ hint.link }}">Відкрити</a></section>{% endif %}
+{% if error %}<p class="alert">{{ error }}</p>{% elif sent %}<p class="ok">{% if tickets and tickets[0].reply %}ChefBot відповів на ваше звернення.{% else %}Звернення отримано. Відповідь з'явиться на цій сторінці.{% endif %}</p>{% endif %}
 <form method="post" action="/support" class="card form">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label>Що сталося або чого бракує?<textarea name="text" rows="4" maxlength="2000" required placeholder="Що ви натиснули, що очікували і що побачили"></textarea></label>
-  <p class="muted small">Не пишіть тут пароль чи ключ. Звернення зберігається зашифрованим.</p>
+  <p class="muted small">Не пишіть тут пароль чи ключ. Спершу відповідає сам ChefBot за допомогою Google Gemini. Звернення зберігається зашифрованим.</p>
   <button class="btn">Надіслати</button>
 </form>
 {% if tickets %}<section class="card"><h2>Мої звернення</h2>
   {% for t in tickets %}<div class="sup"><p class="muted small">{{ t.at }}</p><p data-notr>{{ t.text }}</p>
-  {% if t.reply %}<p class="sup-r" data-notr>{{ t.reply }}</p>{% elif t.status == 'closed' %}<p class="muted small">Розглянуто</p>{% else %}<p class="muted small">Очікує на відповідь</p>{% endif %}</div>{% endfor %}
+  {% if t.reply %}<p class="sup-r"{% if t.status != 'auto' %} data-notr{% endif %}>{{ t.reply }}</p>{% endif %}
+  {% if t.status == 'auto' %}<form method="post" action="/support/{{ t.id }}/more" class="actions"><input type="hidden" name="csrf" value="{{ csrf }}"><span class="muted small">Автоматична відповідь</span><button class="link small">Не допомогло</button></form>
+  {% elif t.status == 'answered' %}{% elif t.status == 'closed' %}<p class="muted small">Розглянуто</p>{% else %}<p class="muted small">Очікує на відповідь</p>{% endif %}</div>{% endfor %}
 </section>{% endif %}
 <section class="card"><h2>Часті питання</h2>
   {% for f in faq %}<details class="faq"><summary>{{ f.q }}</summary><p>{{ f.a }}</p>{% if f.link != '/support' %}<p><a href="{{ f.link }}" class="small">Відкрити</a></p>{% endif %}</details>{% endfor %}

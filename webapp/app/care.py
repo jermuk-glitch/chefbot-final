@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from starlette.exceptions import HTTPException as HTTPError
 
-from . import faq, i18n, ops
+from . import faq, helper, i18n, ops
+from . import main as web
 from .db import Recovery, ResetLink, SessionLocal, SupportTicket, User, now_utc
 from .main import (BUILD, SHARED_KEY, check_csrf, get_lang, public_base, redirect, render, require_user, start_session,
                    wants_json)
@@ -156,9 +157,8 @@ def reset_save(request: Request, token: str, password: str = Form(...), csrf: st
 def support_page(request: Request, user: User = Depends(require_user), sent: int = 0):
     with SessionLocal() as s:
         rows = s.scalars(select(SupportTicket).where(SupportTicket.user_id == user.id).order_by(SupportTicket.id.desc()).limit(20)).all()
-    tickets = [{"text": t.text, "reply": t.reply, "status": t.status, "at": t.created_at.strftime("%d.%m.%Y")} for t in rows]
-    hint = faq.find(tickets[0]["text"]) if sent and tickets else None
-    return render(request, "support.html", tickets=tickets, faq=faq.public(), sent=sent, hint=hint,
+    tickets = [{"id": t.id, "text": t.text, "reply": t.reply, "status": t.status, "at": t.created_at.strftime("%d.%m.%Y")} for t in rows]
+    return render(request, "support.html", tickets=tickets, faq=faq.public(), sent=sent,
                   error="Сьогодні ви вже надіслали багато звернень. Ми їх прочитаємо." if sent == 2 else None)
 
 
@@ -170,10 +170,37 @@ def support_send(request: Request, text: str = Form(...), csrf: str = Form(None)
         return redirect("/support")
     if not ops.take(f"support:{user.id}:{ops.today()}", 10):
         return redirect("/support?sent=2")
-    with SessionLocal.begin() as s:
-        s.add(SupportTicket(user_id=user.id, text=text))
+    with SessionLocal.begin() as s:                 # спершу зберігаємо: навіть якщо відповідь не вдасться, звернення не загубиться
+        row = SupportTicket(user_id=user.id, text=text)
+        s.add(row)
+        s.flush()
+        tid = row.id
     ops.stat("support")
+
+    def may_use_ai() -> bool:
+        return not ops.SHARED_TOTAL or ops.take(f"shared:{ops.today()}", ops.SHARED_TOTAL)
+    res = helper.handle(text, web.SHARED_KEY or None, may_use_ai)
+    ops.bump(f"topic:{ops.today()}:{res['topic']}", ttl=timedelta(days=ops.KEEP_STATS_DAYS))
+    if res["reply"]:
+        with SessionLocal.begin() as s:
+            t = s.get(SupportTicket, tid)
+            t.reply, t.status, t.replied_at = res["reply"], "auto", now_utc()
+        ops.stat("support_auto")
     return redirect("/support?sent=1")
+
+
+@router.post("/support/{tid}/more")
+def support_more(request: Request, tid: int, csrf: str = Form(None), user: User = Depends(require_user)):
+    """«Не допомогло»: автоматичну відповідь відхилено, звернення переходить до власниці."""
+    check_csrf(request, csrf)
+    with SessionLocal.begin() as s:
+        t = s.get(SupportTicket, tid)
+        if t is None or t.user_id != user.id:
+            raise HTTPException(status_code=404)
+        if t.status == "auto":
+            t.status = "open"
+            ops.stat("support_more")
+    return redirect("/support")
 
 
 # ── Адміністратор ────────────────────────────────────────────────────────────
@@ -192,7 +219,7 @@ def _admin(request: Request, **ctx):
     days = [(now_utc().date() - timedelta(days=i)).isoformat() for i in range(7)]
     with SessionLocal() as s:
         rows = s.scalars(select(SupportTicket).where(SupportTicket.status == "open").order_by(SupportTicket.id).limit(50)).all()
-    tickets = [{"id": t.id, "text": t.text, "at": t.created_at.strftime("%d.%m.%Y %H:%M"), "hint": faq.find(t.text)} for t in rows]
+    tickets = [{"id": t.id, "text": t.text, "tried": t.reply, "at": t.created_at.strftime("%d.%m.%Y %H:%M"), "hint": faq.find(t.text)} for t in rows]
     return _no_store(render(request, "admin.html", days=days, table={d: ops.stats(d) for d in days}, names=ops.STATS,
                             people=ops.people(), errors=ops.errors(24 * 7), tickets=tickets, st=ops.status(BUILD, bool(SHARED_KEY)),
                             **{"link": None, "link_for": "", "error": None, **ctx}))
