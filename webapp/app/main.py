@@ -26,7 +26,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import agent as cb_agent
 from . import assist, faq, ops
-from . import fridge_scan, geo, i18n, importer, prices, kitchen, share, shops
+from . import fridge_scan, geo, ua_places, i18n, importer, prices, kitchen, share, shops
 from .db import (USER_TABLES, ChatMessage, Favorite, FamilyMember, Household, HouseholdMember, OwnRecipe, RecipeNote,
                  SessionLocal, ShoppingItem, User, household_of, note_of, notes_of, shop_users,
                  family_of, favorites_of, get_or_create_profile, init_db, menu_of, own_recipes_of, prefs_of, profile_of, save_menu,
@@ -942,19 +942,83 @@ def api_places(request: Request, q: str = "", user: User = Depends(require_user)
     if len(hits) >= 60:                       # не більше 60 запитів на хвилину від однієї людини
         return jresp(request, {"places": [], "error": "Забагато запитів — зачекайте хвилину."}, status_code=429)
     _place_hits[user.id] = hits + [now]
-    q = " ".join(q.split())[:80]
-    local = [{"name": c[0], "label": f"{c[0]}, Україна", "country": "Україна", "cc": "UA", "kind": "місто",
-              "lat": c[1], "lng": c[2]} for c in prices.CITIES.values() if q and c[0].lower().startswith(q.lower())]
+    q = geo.clean(q)
+    with SessionLocal() as s:
+        saved = (prefs_of(s, user.id).get("loc") or {})
+    near = (saved["lat"], saved["lng"]) if saved.get("lat") is not None else None
+    lang = get_lang(request)
+    # 1) власний довідник: усі міста, смт, селища й села України — миттєво й без зовнішніх сервісів,
+    #    плюс пункти будь-якої країни, які сайт уже додав у базу (мовою людини, якщо є переклад)
+    found = ua_places.search(q, near)
+    for p in ua_places.search_learned(q, user.id, near, lang):
+        if not any(m["name"].lower() == p["name"].lower() and abs(m["lat"] - p["lat"]) < 0.02 for m in found):
+            found.append(p)
+    directory = [dict(p, kind=i18n.tr(p["kind"], lang)) for p in found[:10]]
+    local = directory or [
+        {"name": c[0], "label": f"{c[0]}, Україна", "country": "Україна", "cc": "UA", "kind": i18n.tr("місто", lang),
+         "lat": c[1], "lng": c[2]} for c in prices.CITIES.values() if q and c[0].lower().startswith(q.lower())]
+    # 2) відкрита карта (Photon / Nominatim) — те, чого ще немає в базі; знайдене одразу додаємо в базу
     try:
-        with SessionLocal() as s:
-            saved = (prefs_of(s, user.id).get("loc") or {})
-        near = (saved["lat"], saved["lng"]) if saved.get("lat") is not None else None
-        lang = get_lang(request)
-        places = [dict(p, kind=i18n.tr(p["kind"], lang)) for p in geo.search(q, lang, near)]
-    except Exception as e:  # геокодер недоступний — лишаються великі міста України з власного списку
+        raw = geo.search(q, lang, near)
+    except Exception as e:
         print(f"[ChefBot] places: {type(e).__name__}: {e}")
-        return {"places": local, "offline": True}
-    return {"places": places or local}
+        return {"places": local, "offline": not directory}   # offline — браузер спробує карту напряму
+    online = [dict(p, kind=i18n.tr(p["kind"], lang)) for p in raw]
+    _learn_from_map(q, lang, near, raw)
+    merged = list(local)
+    for p in online:      # той самий пункт — пропускаємо (≈ до 2 км і та сама назва)
+        if not any(m["name"].lower() == p["name"].lower() and abs(m["lat"] - p["lat"]) < 0.02
+                   and abs(m["lng"] - p["lng"]) < 0.03 for m in merged):
+            merged.append(p)
+    return {"places": merged[:10]}
+
+
+def _learn_from_map(q: str, lang: str, near, raw: list[dict]) -> None:
+    """Нові пункти з карти — у базу сайту для будь-якої країни. Зберігаємо МІСЦЕВУ назву (як її пишуть там:
+    «München, Bayern, Deutschland», «Вапнярка, Вінницька область, Україна»), а назву мовою людини — як переклад.
+    Тож бази не змішуються мовами, а пункт знаходиться і за місцевою назвою, і за перекладом."""
+    try:
+        if lang == "uk":
+            native = raw          # без параметра мови карта віддає місцеві назви
+        else:
+            try:
+                native = geo.search(q, "uk", near)
+            except Exception:
+                return            # місцевої назви не дізналися — краще не додавати, ніж записати переклад як оригінал
+            for p in native:      # переклад до місцевої назви підбираємо за координатами (той самий пункт)
+                tr = next((t for t in raw if abs(t["lat"] - p["lat"]) < 0.02 and abs(t["lng"] - p["lng"]) < 0.03), None)
+                if tr and (tr["name"] != p["name"] or tr["label"] != p["label"]):
+                    p["i18n"] = {lang: {"name": tr["name"], "label": tr["label"]}}
+        # «Мюнхен» → «München»: те, як людина назвала пункт, зберігаємо як ще один варіант назви (лише для першого)
+        if native and not ua_places.norm(native[0]["name"]).startswith(ua_places.norm(q)[:4]) and len(q) >= 3:
+            native[0].setdefault("i18n", {})["q:" + ua_places.norm(q)[:40]] = {"name": q[:80], "label": native[0]["label"]}
+        fresh = [p for p in native if not ua_places.known(p["name"], p["lat"], p["lng"]) or p.get("i18n")]
+        ua_places.learn(fresh, "map", query=q)
+    except Exception as e:
+        print(f"[ChefBot] learn places: {type(e).__name__}: {e}")
+
+
+def _learn_chosen_place(label: str, lat: float, lng: float, user_id: int) -> None:
+    """Людина обрала пункт, якого немає в базі (наприклад, браузер знайшов його напряму на карті).
+    Сервер перевіряє його на карті сам: підтвердився — додаємо для всіх; карта недоступна — зберігаємо
+    як «очікує перевірки», видимий лише цій людині; карта відповіла, але такого пункту немає — не додаємо."""
+    name = label.split(",")[0].strip()
+    try:
+        if not name or ua_places.known(name, lat, lng, user_id):
+            return
+        try:
+            hits = geo.search(name, "uk", None)
+        except Exception:
+            hits = None
+        if hits is None:
+            ua_places.learn([{"name": name, "label": label, "lat": lat, "lng": lng,
+                              "cc": "UA" if "Україна" in label else ""}], "browser", verified=False, user_id=user_id)
+            return
+        same = [h for h in hits if h["name"].lower() == name.lower() and abs(h["lat"] - lat) < 0.03 and abs(h["lng"] - lng) < 0.045]
+        if same:
+            ua_places.learn(same[:1], "map")
+    except Exception as e:
+        print(f"[ChefBot] learn chosen place: {type(e).__name__}: {e}")
 
 
 @app.get("/prices", response_class=HTMLResponse)
@@ -977,6 +1041,8 @@ def prices_check(request: Request, lat: str = Form(""), lng: str = Form(""), cit
         pr = prefs_of(s, user.id)
         items = [{"name": i.name, "qty": i.qty} for i in shopping_of(s, user.id) if not i.done]
     loc = _price_location(lat, lng, city, pr, place_lat, place_lng, place_label)
+    if loc and loc.get("place") and place_label:
+        _learn_chosen_place(place_label, loc["lat"], loc["lng"], user.id)
     rad = shops.radius_of(radius or pr.get("radius"))
     ctx = dict(loc=loc, items_count=len(items), checked=pr.get("price_at"), radius=rad, radii=shops.RADII,
                shops_list=None, price_note=None)

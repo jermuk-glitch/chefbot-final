@@ -693,6 +693,24 @@ OVERPASS_LVIV = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "ove
 
 
 @pytest.fixture(autouse=True)
+def no_ua_directory(monkeypatch):
+    """За замовчуванням тести не бачать власного довідника — його перевіряє окремий тест."""
+    from app import ua_places, geo
+    import httpx as hx
+    monkeypatch.setattr(ua_places, "_rows", [])
+    ua_places.reset_learned_cache()
+    real_get = hx.get
+    def no_net(url, *a, **k):                     # карти в тестах не ходять у мережу; потрібні — підміняють відповідь
+        if "photon" in str(url) or "nominatim" in str(url):
+            raise hx.ConnectError("no network in tests")
+        return real_get(url, *a, **k)
+    monkeypatch.setattr(geo.httpx, "get", no_net)
+    geo._cache.clear()
+    yield
+    ua_places.reset_learned_cache()
+
+
+@pytest.fixture(autouse=True)
 def fake_map(monkeypatch):
     """Карта магазинів без мережі: справжня відповідь Overpass для центру Львова."""
     from app import shops
@@ -1268,3 +1286,143 @@ def test_failed_answer_does_not_spend_limit(monkeypatch):
     assert m.shared_used_today(uid) == 0
 
 
+UA_SAMPLE = [("Вапнярка", "town", "UA-05", 48.5312383, 28.7468189, "Тульчин"),
+             ("Вапнярки", "village", "UA-05", 48.5904224, 28.6736145, "Тульчин"),
+             ("Вапнярка", "village", "UA-51", 46.959264, 30.0321996, "Роздільна"),
+             ("Вапнярка", "village", "UA-51", 46.571041, 30.8915, "Одеса"),
+             ("Буки", "village", "UA-18", 50.2, 29.1, "Брусилів"), ("Буки", "village", "UA-18", 50.8, 28.3, "Коростень"),
+             ("Буки", "town", "UA-71", 49.08, 30.4, "Маньківка"), ("Нова Ушиця", "town", "UA-68", 48.837, 27.273, "Кам'янець-Подільський"),
+             ("Броди", "town", "UA-46", 50.0833, 25.1438, "Броди"), ("Кам'янське", "city", "UA-12", 48.51, 34.61, "Кам'янське")]
+
+
+def test_own_ukrainian_places_directory(browser, monkeypatch):
+    from app import ua_places, geo
+    monkeypatch.setattr(ua_places, "_rows", [(ua_places.norm(r[0]),) + r for r in UA_SAMPLE])
+    v = ua_places.search("смт Вапнярка".split(" ", 1)[1])
+    assert v[0]["label"] == "Вапнярка, Вінницька область, Україна" and v[0]["kind"] == "місто"
+    assert [x["label"] for x in v[1:3]] == ["Вапнярка, поруч: Роздільна, Одеська область, Україна",
+                                            "Вапнярка, поруч: Одеса, Одеська область, Україна"]
+    assert [x["name"] for x in ua_places.search("вапн")][:2] == ["Вапнярка", "Вапнярка"]
+    assert [x["label"] for x in ua_places.search("Буки Черкаська")] == ["Буки, Черкаська область, Україна"]
+    assert ua_places.search("буки", near=(50.8, 28.3))[1]["label"].startswith("Буки, поруч: Коростень")
+    assert ua_places.search("нова уш")[0]["name"] == "Нова Ушиця"
+    assert ua_places.search("Кам’янське")[0]["name"] == "Кам'янське"           # будь-який апостроф
+    # через API: довідник працює, навіть коли зовнішні карти недоступні
+    def down(*a, **k):
+        raise RuntimeError("offline")
+    monkeypatch.setattr(geo, "search", down)
+    browser.register(uname())
+    d = browser.c.get("/api/places", params={"q": "смт Вапнярка"}).json()
+    assert d["places"][0]["label"] == "Вапнярка, Вінницька область, Україна" and not d.get("offline")
+    # онлайн-результат того самого місця не дублюється, іноземний — додається
+    monkeypatch.setattr(geo, "search", lambda q, lang, near: [
+        {"name": "Броди", "label": "Броди, Золочівський район, Львівська область, Україна", "country": "Україна", "cc": "UA",
+         "kind": "місто", "lat": 50.0833, "lng": 25.1437},
+        {"name": "Brody", "label": "Brody, Lubuskie, Polska", "country": "Polska", "cc": "PL", "kind": "місто", "lat": 51.79, "lng": 14.77}])
+    d = browser.c.get("/api/places", params={"q": "Броди"}).json()
+    assert [p["label"] for p in d["places"]] == ["Броди, Львівська область, Україна", "Brody, Lubuskie, Polska"]
+
+
+def test_new_places_are_learned_into_site_base(browser, monkeypatch):
+    from app import ua_places, geo
+    from app.db import LearnedPlace, SessionLocal
+    with SessionLocal.begin() as s:
+        s.query(LearnedPlace).delete()
+    ua_places.reset_learned_cache()
+    monkeypatch.setattr(ua_places, "_rows", [(ua_places.norm(r[0]),) + r for r in UA_SAMPLE])
+    hutir = {"name": "Зелений Гай", "label": "Зелений Гай, Тульчинський район, Вінницька область, Україна",
+             "country": "Україна", "cc": "UA", "kind": "селище", "lat": 48.61, "lng": 28.81}
+    monkeypatch.setattr(geo, "search", lambda q, lang, near: [hutir] if "зелен" in q.lower() else [])
+    browser.register(uname())
+    tok = browser.csrf("/shopping")
+    # 1) нового хутора немає в довіднику — сайт знаходить на карті й додає в базу
+    d = browser.c.get("/api/places", params={"q": "Зелений Гай"}).json()
+    assert d["places"][0]["label"] == hutir["label"]
+    with SessionLocal() as s:
+        lp = s.query(LearnedPlace).one()
+        assert (lp.name, lp.verified, lp.source, lp.added_by) == ("Зелений Гай", True, "map", None)
+    # 2) далі він знаходиться й без зовнішніх карт — для будь-кого
+    def down(*a, **k):
+        raise RuntimeError("offline")
+    monkeypatch.setattr(geo, "search", down)
+    browser2 = type(browser)(); browser2.register(uname())
+    d = browser2.c.get("/api/places", params={"q": "зелен"}).json()
+    assert d["places"][0]["label"] == hutir["label"] and not d.get("offline")
+    # 3) пункт, який знайшов браузер напряму, а карта з сервера недоступна, — «очікує перевірки», видно лише автору
+    t = browser.c.post("/prices", data={"csrf": tok, "place_lat": "49.1234", "place_lng": "29.5678",
+                                        "place_label": "Новосілки, Вінницька область, Україна"}).text
+    with SessionLocal() as s:
+        lp = s.query(LearnedPlace).filter_by(name="Новосілки").one()
+        assert lp.verified is False and lp.source == "browser" and lp.added_by is not None
+    assert browser.c.get("/api/places", params={"q": "Новосілки"}).json()["places"][0]["name"] == "Новосілки"
+    assert not browser2.c.get("/api/places", params={"q": "Новосілки"}).json()["places"]
+    # 4) коли карта знову відповідає й підтверджує пункт — він стає видимим для всіх
+    monkeypatch.setattr(geo, "search", lambda q, lang, near: [{"name": "Новосілки", "label": "Новосілки, Вінницький район, Вінницька область, Україна",
+                                                               "country": "Україна", "cc": "UA", "kind": "село", "lat": 49.1240, "lng": 29.5670}])
+    browser2.c.get("/api/places", params={"q": "Новосілки"})
+    with SessionLocal() as s:
+        lp = s.query(LearnedPlace).filter_by(name="Новосілки").one()
+        assert lp.verified is True and lp.label.startswith("Новосілки, Вінницький район")
+    # 5) вигадане місце, якого карта не знає, — не додається
+    monkeypatch.setattr(geo, "search", lambda q, lang, near: [])
+    browser.c.post("/prices", data={"csrf": tok, "place_lat": "50.0", "place_lng": "30.0", "place_label": "Фейкове Село, Україна"})
+    with SessionLocal() as s:
+        assert s.query(LearnedPlace).filter_by(name="Фейкове Село").count() == 0
+    # 6) того, що вже є у довіднику, не дублюємо
+    monkeypatch.setattr(geo, "search", lambda q, lang, near: [{"name": "Вапнярка", "label": "Вапнярка, Україна", "country": "Україна",
+                                                               "cc": "UA", "kind": "місто", "lat": 48.5310, "lng": 28.7470}])
+    browser.c.get("/api/places", params={"q": "Вапнярка"})
+    with SessionLocal() as s:
+        assert s.query(LearnedPlace).filter_by(name="Вапнярка").count() == 0
+
+
+def test_places_from_other_countries_learned_with_native_names(browser, monkeypatch):
+    from app import ua_places, geo
+    from app.db import LearnedPlace, SessionLocal
+    with SessionLocal.begin() as s:
+        s.query(LearnedPlace).delete()
+    ua_places.reset_learned_cache()
+    native = {"name": "München", "label": "München, Bayern, Deutschland", "country": "Deutschland", "cc": "DE",
+              "kind": "місто", "lat": 48.1371, "lng": 11.5754}
+    english = dict(native, name="Munich", label="Munich, Bavaria, Germany", country="Germany")
+    village = {"name": "Grainau", "label": "Grainau, Bayern, Deutschland", "country": "Deutschland", "cc": "DE",
+               "kind": "село", "lat": 47.4753, "lng": 11.026}
+    calls = []
+
+    def fake(q, lang, near):
+        calls.append((q, lang))
+        if "grain" in q.lower():
+            return [village]
+        return [english] if lang == "en" else [native]
+    monkeypatch.setattr(geo, "search", fake)
+    browser.register(uname())
+    # англомовний клієнт шукає «Munich»: бачить англійською, а в базу йде місцева назва + переклад
+    browser.c.get("/lang/en?next=/prices")
+    d = browser.c.get("/api/places", params={"q": "Munich"}).json()
+    assert d["places"][0]["label"] == "Munich, Bavaria, Germany"
+    assert ("Munich", "uk") in calls                                   # окремий запит по місцеву назву
+    with SessionLocal() as s:
+        lp = s.query(LearnedPlace).one()
+        assert (lp.name, lp.label, lp.cc) == ("München", "München, Bayern, Deutschland", "DE")
+        assert json.loads(lp.names)["en"] == {"name": "Munich", "label": "Munich, Bavaria, Germany"}
+    # українець шукає «Мюнхен» — карта віддає місцеву назву, а «Мюнхен» зберігається як варіант
+    browser.c.get("/lang/uk?next=/prices")
+    browser.c.get("/api/places", params={"q": "Мюнхен"})
+    # далі — без карти: знаходиться за перекладом, місцевою назвою й тим, як її називали
+    def down(*a, **k):
+        raise RuntimeError("offline")
+    monkeypatch.setattr(geo, "search", down)
+    other = type(browser)(); other.register(uname())
+    assert other.c.get("/api/places", params={"q": "Мюнхен"}).json()["places"][0]["label"] == "München, Bayern, Deutschland"
+    assert other.c.get("/api/places", params={"q": "münch"}).json()["places"][0]["name"] == "München"
+    other.c.get("/lang/en?next=/prices")
+    assert other.c.get("/api/places", params={"q": "Munich"}).json()["places"][0]["label"] == "Munich, Bavaria, Germany"
+    # без місцевої назви (карта відповіла лише перекладом, а другий запит упав) — не додаємо
+    with SessionLocal.begin() as s:
+        s.query(LearnedPlace).delete()
+    ua_places.reset_learned_cache()
+    monkeypatch.setattr(geo, "search", lambda q, lang, near: [english] if lang == "en" else (_ for _ in ()).throw(RuntimeError()))
+    browser.c.get("/lang/en?next=/prices")
+    browser.c.get("/api/places", params={"q": "Munich"})
+    with SessionLocal() as s:
+        assert s.query(LearnedPlace).count() == 0
