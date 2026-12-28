@@ -860,13 +860,23 @@ def api_places(request: Request, q: str = "", user: User = Depends(require_user)
     near = (saved["lat"], saved["lng"]) if saved.get("lat") is not None else None
     lang = get_lang(request)
     # 1) власний довідник: усі міста, смт, селища й села України — миттєво й без зовнішніх сервісів
-    directory = [dict(p, kind=i18n.tr(p["kind"], lang)) for p in ua_places.search(q, near)]
+    found = ua_places.search(q, near)
+    for p in ua_places.search_learned(q, user.id, near):          # пункти, які сайт уже додав у базу
+        if not any(m["name"].lower() == p["name"].lower() and abs(m["lat"] - p["lat"]) < 0.02 for m in found):
+            found.append(p)
+    directory = [dict(p, kind=i18n.tr(p["kind"], lang)) for p in found[:10]]
     local = directory or [
         {"name": c[0], "label": f"{c[0]}, Україна", "country": "Україна", "cc": "UA", "kind": i18n.tr("місто", lang),
          "lat": c[1], "lng": c[2]} for c in prices.CITIES.values() if q and c[0].lower().startswith(q.lower())]
     # 2) відкрита карта (Photon / Nominatim) — інші країни й те, чого немає в довіднику
     try:
-        online = [dict(p, kind=i18n.tr(p["kind"], lang)) for p in geo.search(q, lang, near)]
+        raw = geo.search(q, lang, near)
+        online = [dict(p, kind=i18n.tr(p["kind"], lang)) for p in raw]
+        if lang == "uk":     # місцеві назви (не переклад) — саме їх зберігаємо в базу
+            try:      # нові пункти з карти — одразу в базу сайту, щоб наступного разу знаходились миттєво
+                ua_places.learn([p for p in raw if not ua_places.known(p["name"], p["lat"], p["lng"])], "map", query=q)
+            except Exception as e:
+                print(f"[ChefBot] learn places: {type(e).__name__}: {e}")
     except Exception as e:
         print(f"[ChefBot] places: {type(e).__name__}: {e}")
         return {"places": local, "offline": not directory}   # offline — браузер спробує карту напряму
@@ -876,6 +886,29 @@ def api_places(request: Request, q: str = "", user: User = Depends(require_user)
                    and abs(m["lng"] - p["lng"]) < 0.03 for m in merged):
             merged.append(p)
     return {"places": merged[:10]}
+
+
+def _learn_chosen_place(label: str, lat: float, lng: float, user_id: int) -> None:
+    """Людина обрала пункт, якого немає в базі (наприклад, браузер знайшов його напряму на карті).
+    Сервер перевіряє його на карті сам: підтвердився — додаємо для всіх; карта недоступна — зберігаємо
+    як «очікує перевірки», видимий лише цій людині; карта відповіла, але такого пункту немає — не додаємо."""
+    name = label.split(",")[0].strip()
+    try:
+        if not name or ua_places.known(name, lat, lng, user_id):
+            return
+        try:
+            hits = geo.search(name, "uk", None)
+        except Exception:
+            hits = None
+        if hits is None:
+            ua_places.learn([{"name": name, "label": label, "lat": lat, "lng": lng,
+                              "cc": "UA" if "Україна" in label else ""}], "browser", verified=False, user_id=user_id)
+            return
+        same = [h for h in hits if h["name"].lower() == name.lower() and abs(h["lat"] - lat) < 0.03 and abs(h["lng"] - lng) < 0.045]
+        if same:
+            ua_places.learn(same[:1], "map")
+    except Exception as e:
+        print(f"[ChefBot] learn chosen place: {type(e).__name__}: {e}")
 
 
 @app.get("/prices", response_class=HTMLResponse)
@@ -898,6 +931,8 @@ def prices_check(request: Request, lat: str = Form(""), lng: str = Form(""), cit
         pr = prefs_of(s, user.id)
         items = [{"name": i.name, "qty": i.qty} for i in shopping_of(s, user.id) if not i.done]
     loc = _price_location(lat, lng, city, pr, place_lat, place_lng, place_label)
+    if loc and loc.get("place") and place_label:
+        _learn_chosen_place(place_label, loc["lat"], loc["lng"], user.id)
     rad = shops.radius_of(radius or pr.get("radius"))
     ctx = dict(loc=loc, items_count=len(items), checked=pr.get("price_at"), radius=rad, radii=shops.RADII,
                shops_list=None, price_note=None)

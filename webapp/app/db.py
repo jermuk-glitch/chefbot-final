@@ -216,6 +216,28 @@ class RecipeNote(Base):
                 "updated": self.updated_at.strftime("%d.%m.%Y") if self.updated_at else ""}
 
 
+class LearnedPlace(Base):
+    """Населений пункт, якого не було у вбудованому довіднику: сайт знайшов його на відкритій карті, коли людина
+    його шукала, і додав у базу — далі він знаходиться миттєво для всіх. Це відкриті географічні дані, не особисті.
+    verified=False — пункт прийшов із браузера людини, а сервер ще не підтвердив його на карті: його бачить
+    лише той, хто додав, доки перевірка не пройде."""
+    __tablename__ = "learned_places"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    norm: Mapped[str] = mapped_column(String(80), index=True)
+    label: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(24), default="")
+    country: Mapped[str] = mapped_column(String(60), default="")
+    cc: Mapped[str] = mapped_column(String(4), default="")
+    lat: Mapped[float] = mapped_column()
+    lng: Mapped[float] = mapped_column()
+    source: Mapped[str] = mapped_column(String(16), default="")       # photon | nominatim | browser
+    verified: Mapped[bool] = mapped_column(Boolean, default=True)
+    added_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    uses: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
 USER_TABLES = (ChatMessage, ShoppingItem, OwnRecipe, Favorite, FamilyMember, Profile, MenuPlan, UserPrefs,
                RecipeNote, HouseholdMember)
 

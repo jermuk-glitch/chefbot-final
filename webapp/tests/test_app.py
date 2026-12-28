@@ -693,8 +693,19 @@ OVERPASS_LVIV = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "ove
 @pytest.fixture(autouse=True)
 def no_ua_directory(monkeypatch):
     """За замовчуванням тести не бачать власного довідника — його перевіряє окремий тест."""
-    from app import ua_places
+    from app import ua_places, geo
+    import httpx as hx
     monkeypatch.setattr(ua_places, "_rows", [])
+    ua_places.reset_learned_cache()
+    real_get = hx.get
+    def no_net(url, *a, **k):                     # карти в тестах не ходять у мережу; потрібні — підміняють відповідь
+        if "photon" in str(url) or "nominatim" in str(url):
+            raise hx.ConnectError("no network in tests")
+        return real_get(url, *a, **k)
+    monkeypatch.setattr(geo.httpx, "get", no_net)
+    geo._cache.clear()
+    yield
+    ua_places.reset_learned_cache()
 
 
 @pytest.fixture(autouse=True)
@@ -1198,3 +1209,56 @@ def test_own_ukrainian_places_directory(browser, monkeypatch):
         {"name": "Brody", "label": "Brody, Lubuskie, Polska", "country": "Polska", "cc": "PL", "kind": "місто", "lat": 51.79, "lng": 14.77}])
     d = browser.c.get("/api/places", params={"q": "Броди"}).json()
     assert [p["label"] for p in d["places"]] == ["Броди, Львівська область, Україна", "Brody, Lubuskie, Polska"]
+
+
+def test_new_places_are_learned_into_site_base(browser, monkeypatch):
+    from app import ua_places, geo
+    from app.db import LearnedPlace, SessionLocal
+    with SessionLocal.begin() as s:
+        s.query(LearnedPlace).delete()
+    ua_places.reset_learned_cache()
+    monkeypatch.setattr(ua_places, "_rows", [(ua_places.norm(r[0]),) + r for r in UA_SAMPLE])
+    hutir = {"name": "Зелений Гай", "label": "Зелений Гай, Тульчинський район, Вінницька область, Україна",
+             "country": "Україна", "cc": "UA", "kind": "селище", "lat": 48.61, "lng": 28.81}
+    monkeypatch.setattr(geo, "search", lambda q, lang, near: [hutir] if "зелен" in q.lower() else [])
+    browser.register(uname())
+    tok = browser.csrf("/shopping")
+    # 1) нового хутора немає в довіднику — сайт знаходить на карті й додає в базу
+    d = browser.c.get("/api/places", params={"q": "Зелений Гай"}).json()
+    assert d["places"][0]["label"] == hutir["label"]
+    with SessionLocal() as s:
+        lp = s.query(LearnedPlace).one()
+        assert (lp.name, lp.verified, lp.source, lp.added_by) == ("Зелений Гай", True, "map", None)
+    # 2) далі він знаходиться й без зовнішніх карт — для будь-кого
+    def down(*a, **k):
+        raise RuntimeError("offline")
+    monkeypatch.setattr(geo, "search", down)
+    browser2 = type(browser)(); browser2.register(uname())
+    d = browser2.c.get("/api/places", params={"q": "зелен"}).json()
+    assert d["places"][0]["label"] == hutir["label"] and not d.get("offline")
+    # 3) пункт, який знайшов браузер напряму, а карта з сервера недоступна, — «очікує перевірки», видно лише автору
+    t = browser.c.post("/prices", data={"csrf": tok, "place_lat": "49.1234", "place_lng": "29.5678",
+                                        "place_label": "Новосілки, Вінницька область, Україна"}).text
+    with SessionLocal() as s:
+        lp = s.query(LearnedPlace).filter_by(name="Новосілки").one()
+        assert lp.verified is False and lp.source == "browser" and lp.added_by is not None
+    assert browser.c.get("/api/places", params={"q": "Новосілки"}).json()["places"][0]["name"] == "Новосілки"
+    assert not browser2.c.get("/api/places", params={"q": "Новосілки"}).json()["places"]
+    # 4) коли карта знову відповідає й підтверджує пункт — він стає видимим для всіх
+    monkeypatch.setattr(geo, "search", lambda q, lang, near: [{"name": "Новосілки", "label": "Новосілки, Вінницький район, Вінницька область, Україна",
+                                                               "country": "Україна", "cc": "UA", "kind": "село", "lat": 49.1240, "lng": 29.5670}])
+    browser2.c.get("/api/places", params={"q": "Новосілки"})
+    with SessionLocal() as s:
+        lp = s.query(LearnedPlace).filter_by(name="Новосілки").one()
+        assert lp.verified is True and lp.label.startswith("Новосілки, Вінницький район")
+    # 5) вигадане місце, якого карта не знає, — не додається
+    monkeypatch.setattr(geo, "search", lambda q, lang, near: [])
+    browser.c.post("/prices", data={"csrf": tok, "place_lat": "50.0", "place_lng": "30.0", "place_label": "Фейкове Село, Україна"})
+    with SessionLocal() as s:
+        assert s.query(LearnedPlace).filter_by(name="Фейкове Село").count() == 0
+    # 6) того, що вже є у довіднику, не дублюємо
+    monkeypatch.setattr(geo, "search", lambda q, lang, near: [{"name": "Вапнярка", "label": "Вапнярка, Україна", "country": "Україна",
+                                                               "cc": "UA", "kind": "місто", "lat": 48.5310, "lng": 28.7470}])
+    browser.c.get("/api/places", params={"q": "Вапнярка"})
+    with SessionLocal() as s:
+        assert s.query(LearnedPlace).filter_by(name="Вапнярка").count() == 0

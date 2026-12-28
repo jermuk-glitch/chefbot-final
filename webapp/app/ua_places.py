@@ -104,3 +104,122 @@ def search(query: str, near: tuple[float, float] | None = None) -> list[dict]:
         out.append({"name": r[1], "label": ", ".join(parts), "country": "Україна", "cc": "UA",
                     "kind": KINDS.get(r[2], "населений пункт"), "lat": round(r[4], 4), "lng": round(r[5], 4)})
     return out
+
+
+# ── Поповнення бази: нові населені пункти, яких не було в довіднику ───────────
+# Коли людина шукає село чи місто, якого тут немає, сайт знаходить його на відкритій карті (Photon / Nominatim)
+# і записує в таблицю learned_places. Далі пункт знаходиться миттєво для всіх — навіть без зовнішніх сервісів.
+MAX_LEARN_PER_QUERY = 5
+_learned: list[dict] | None = None
+_learn_lock = threading.Lock()
+
+
+def _db():
+    from .db import LearnedPlace, SessionLocal
+    return LearnedPlace, SessionLocal
+
+
+def _learned_rows() -> list[dict]:
+    global _learned
+    if _learned is None:
+        with _learn_lock:
+            if _learned is None:
+                LearnedPlace, SessionLocal = _db()
+                try:
+                    with SessionLocal() as s:
+                        _learned = [_row(lp) for lp in s.query(LearnedPlace).all()]
+                except Exception as e:          # таблиці ще немає (перший запуск) — почнемо з порожньої
+                    print(f"[ChefBot] learned places: {type(e).__name__}: {e}")
+                    _learned = []
+    return _learned
+
+
+def _row(lp) -> dict:
+    return {"id": lp.id, "norm": lp.norm, "name": lp.name, "label": lp.label, "kind": lp.kind, "country": lp.country,
+            "cc": lp.cc, "lat": lp.lat, "lng": lp.lng, "verified": lp.verified, "added_by": lp.added_by}
+
+
+def known(name: str, lat: float, lng: float, user_id: int | None = None) -> bool:
+    """Чи вже є цей пункт (та сама назва в межах ~3 км) у довіднику або серед доданих."""
+    n = norm(name)
+    for r in _load():
+        if r[0] == n and abs(r[4] - lat) < 0.03 and abs(r[5] - lng) < 0.045:
+            return True
+    for r in _learned_rows():
+        if r["norm"] == n and abs(r["lat"] - lat) < 0.03 and abs(r["lng"] - lng) < 0.045 and \
+                (r["verified"] or r["added_by"] == user_id):
+            return True
+    return False
+
+
+def _valid(p: dict) -> bool:
+    try:
+        lat, lng = float(p["lat"]), float(p["lng"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    name = str(p.get("name") or "").strip()
+    return (-90 <= lat <= 90 and -180 <= lng <= 180 and 1 < len(name) <= 80 and not re.search(r"[<>{}\\|\t\n]", name)
+            and len(str(p.get("label") or "")) <= 200)
+
+
+def learn(places: list[dict], source: str, verified: bool = True, user_id: int | None = None,
+          query: str = "") -> list[str]:
+    """Додає в базу пункти, яких ще немає. Повертає назви доданих. Перевірений пункт, що вже чекав
+    підтвердження (прийшов із браузера), стає видимим для всіх."""
+    LearnedPlace, SessionLocal = _db()
+    rows, added = _learned_rows(), []
+    qn = norm(query)
+    with _learn_lock, SessionLocal.begin() as s:
+        for p in places:
+            if len(added) >= MAX_LEARN_PER_QUERY or not _valid(p):
+                continue
+            n, lat, lng = norm(p["name"]), round(float(p["lat"]), 4), round(float(p["lng"]), 4)
+            if qn and not n.startswith(qn.split()[0][:3]):          # лише те, що справді шукали
+                continue
+            if any(r[0] == n and abs(r[4] - lat) < 0.03 and abs(r[5] - lng) < 0.045 for r in _load()):
+                continue
+            same = [r for r in rows if r["norm"] == n and abs(r["lat"] - lat) < 0.03 and abs(r["lng"] - lng) < 0.045]
+            if same:
+                r = same[0]
+                lp = s.get(LearnedPlace, r["id"])
+                if lp is None:
+                    continue
+                lp.uses = (lp.uses or 0) + 1
+                if verified and not lp.verified:      # браузерний пункт підтвердився картою — тепер для всіх
+                    lp.verified, lp.source, lp.label = True, source, str(p.get("label") or lp.label)[:200]
+                    r.update(verified=True, label=lp.label)
+                continue
+            lp = LearnedPlace(name=str(p["name"]).strip()[:80], norm=n[:80], label=str(p.get("label") or p["name"])[:200],
+                              kind=str(p.get("kind") or "")[:24], country=str(p.get("country") or "")[:60],
+                              cc=str(p.get("cc") or "")[:4].upper(), lat=lat, lng=lng, source=source[:16],
+                              verified=verified, added_by=None if verified else user_id)
+            s.add(lp)
+            s.flush()
+            rows.append(_row(lp))
+            added.append(lp.name)
+    if added:
+        print(f"[ChefBot] learned places ({source}, verified={verified}): {', '.join(added)}")
+    return added
+
+
+def search_learned(query: str, user_id: int | None = None, near: tuple[float, float] | None = None) -> list[dict]:
+    q = norm(query)
+    if len(q) < 2:
+        return []
+    words = q.split()
+    hits = []
+    for r in _learned_rows():
+        if not (r["verified"] or (user_id and r["added_by"] == user_id)):
+            continue
+        name_ok = r["norm"].startswith(q) or (len(words) > 1 and r["norm"].startswith(words[0])
+                                               and all(w in norm(r["label"]) for w in words[1:]))
+        if name_ok:
+            hits.append(r)
+    hits.sort(key=lambda r: (r["norm"] != q, _km(near[0], near[1], r["lat"], r["lng"]) if near else 0, r["name"]))
+    return [{"name": r["name"], "label": r["label"], "country": r["country"], "cc": r["cc"], "kind": r["kind"],
+             "lat": r["lat"], "lng": r["lng"]} for r in hits[:LIMIT]]
+
+
+def reset_learned_cache() -> None:
+    global _learned
+    _learned = None
