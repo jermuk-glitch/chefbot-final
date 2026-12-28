@@ -82,7 +82,8 @@ def failed(what: str, who: str) -> None:
 
 # ── Статистика за день ───────────────────────────────────────────────────────
 STATS = {"chat_ai": "відповіді нейромережі", "chat_code": "відповіді без нейромережі", "ai_fail": "збої нейромережі",
-         "scan_ok": "сканування холодильника", "scan_fail": "збої сканування", "http_5xx": "помилки сервера",
+         "scan_ok": "сканування холодильника", "scan_fail": "збої сканування", "scan_limit": "сканування: вичерпано ліміт людини",
+         "cam_fail": "камера не ввімкнулась", "http_5xx": "помилки сервера",
          "visitors": "людей заходило", "visits": "відвідувань", "minutes": "хвилин у застосунку", "login": "входів з паролем",
          "js_error": "збої в браузері", "net_fail": "обриви зв'язку", "register": "нові кабінети", "recovered": "відновлені паролі", "support": "звернення в підтримку", "support_auto": "з них відповів ChefBot", "support_more": "автовідповідь не допомогла",
          "shared_out": "вичерпано денний ліміт людини", "shared_total_out": "вичерпано спільну стелю"}
@@ -181,13 +182,15 @@ def status(build: str, shared_on: bool) -> dict:
         problems.append("shared_limit_near")
     if now["ai_fail"] + before["ai_fail"] >= 5:
         problems.append("ai_failing")
+    if now["scan_fail"] + before["scan_fail"] + now["cam_fail"] + before["cam_fail"] >= 3:
+        problems.append("scan_failing")
     if now["js_error"] + before["js_error"] >= 5:
         problems.append("browser_errors")
-    if any(e["kind"] not in ("AIUnavailable", "BrowserError") for e in errs):
+    if any(e["kind"] not in ("AIUnavailable", "BrowserError", "ScanError", "CameraIssue") for e in errs):
         problems.append("errors")
     if waiting:
         problems.append("support_waiting")
-    ops_names = ("chat_ai", "chat_code", "ai_fail", "scan_ok", "scan_fail", "http_5xx", "js_error", "net_fail", "shared_out", "shared_total_out", "support", "support_auto", "support_more")
+    ops_names = ("chat_ai", "chat_code", "ai_fail", "scan_ok", "scan_fail", "scan_limit", "cam_fail", "http_5xx", "js_error", "net_fail", "shared_out", "shared_total_out", "support", "support_auto", "support_more")
     prefix = f"topic:{prev}:"
     with SessionLocal() as s:
         topics = {k.rsplit(":", 1)[-1]: v for k, v in s.execute(select(Counter.key, Counter.value).where(

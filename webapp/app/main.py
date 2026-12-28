@@ -1277,6 +1277,29 @@ def take_frame() -> bool:
     return not ops.SHARED_FRAMES_TOTAL or ops.take(f"frames:{ops.today()}", ops.SHARED_FRAMES_TOTAL)
 
 
+def see_products(user: User, ready: list[bytes], api_key: str, shared: bool, live: bool = False) -> list[dict]:
+    """Власний ключ людини, а якщо він не спрацював — спільний. Кожен збій потрапляє в журнал: лише код причини."""
+    models = [user.model_id] + [m for m in cb_agent.MODEL_CHAIN if m != user.model_id]
+    keys = [(api_key, shared)] + ([(SHARED_KEY, True)] if SHARED_KEY and not shared else [])
+    for n, (key, is_shared) in enumerate(keys):
+        try:
+            if is_shared and not take_frame():
+                raise fridge_scan.ScanError(FRAMES_OUT, "стеля")
+            found = fridge_scan.recognize(ready, key, models, True) if live else fridge_scan.recognize(ready, key, models)
+            ops.stat("scan_ok")
+            return found
+        except fridge_scan.ScanError as e:
+            scan_failed(e, live)
+            if n == len(keys) - 1:
+                raise
+    return []
+
+
+def scan_failed(e: fridge_scan.ScanError, live: bool) -> None:
+    ops.stat("scan_fail")
+    ops.record_error(None, f"холодильник · {'жива камера' if live else 'фото'} · {e.code}", BUILD, kind="ScanError")
+
+
 @app.post("/fridge/scan")
 async def fridge_scan_photos(request: Request, photos: list[UploadFile] = File(default=[]), replace: str = Form(None),
                              csrf: str = Form(None), user: User = Depends(require_user)):
@@ -1292,6 +1315,7 @@ async def fridge_scan_photos(request: Request, photos: list[UploadFile] = File(d
         pr = prefs_of(s, user.id)
     used = pr.get("scan_n", 0) if pr.get("scan_day") == today else 0
     if shared and used >= fridge_scan.SHARED_DAILY_SCANS:
+        ops.stat("scan_limit")
         _fridge_flash(user.id, "err", f"Зі спільним ключем можна сканувати {fridge_scan.SHARED_DAILY_SCANS} разів на день. "
                                       "Додайте власний ключ Gemini у Налаштуваннях — і без обмежень.")
         return redirect("/fridge#smart")
@@ -1301,13 +1325,13 @@ async def fridge_scan_photos(request: Request, photos: list[UploadFile] = File(d
             ready.append(fridge_scan.prepare(await f.read(fridge_scan.MAX_BYTES + 1)))
         if not ready:
             raise fridge_scan.ScanError("Додайте хоча б одне фото холодильника.")
-        models = [user.model_id] + [m for m in cb_agent.MODEL_CHAIN if m != user.model_id]
-        if shared and not take_frame():
-            raise fridge_scan.ScanError(FRAMES_OUT)
-        found = await run_in_threadpool(fridge_scan.recognize, ready, api_key, models)
-        ops.stat("scan_ok")
     except fridge_scan.ScanError as e:
-        ops.stat("scan_fail")
+        scan_failed(e, False)
+        _fridge_flash(user.id, "err", str(e))
+        return redirect("/fridge#smart")
+    try:
+        found = await run_in_threadpool(see_products, user, ready, api_key, shared)
+    except fridge_scan.ScanError as e:
         _fridge_flash(user.id, "err", str(e))
         return redirect("/fridge#smart")
     now = datetime.now(timezone.utc).isoformat(timespec="minutes")
@@ -1339,18 +1363,20 @@ async def fridge_live_frame(request: Request, user: User = Depends(require_user)
         pr = prefs_of(s, user.id)
     frames = pr.get("live_n", 0) if pr.get("live_day") == today else 0
     if shared and frames >= fridge_scan.SHARED_DAILY_FRAMES:
+        ops.stat("scan_limit")
         return JSONResponse({"error": "Зі спільним ключем ліміт живого сканування на сьогодні вичерпано. "
                                       "Додайте власний ключ Gemini у Налаштуваннях.", "stop": True}, status_code=429)
-    if shared and not take_frame():
-        return JSONResponse({"error": FRAMES_OUT, "stop": True}, status_code=429)
     try:
         jpg = fridge_scan.prepare(raw, fridge_scan.LIVE_SIDE)
-        models = [user.model_id] + [m for m in cb_agent.MODEL_CHAIN if m != user.model_id]
-        found = await run_in_threadpool(fridge_scan.recognize, [jpg], api_key, models, True)
-        ops.stat("scan_ok")
     except fridge_scan.ScanError as e:
-        ops.stat("scan_fail")
-        return JSONResponse({"error": str(e)}, status_code=502)
+        scan_failed(e, True)
+        return JSONResponse({"error": i18n.tr(str(e), get_lang(request))}, status_code=400)
+    try:
+        found = await run_in_threadpool(see_products, user, [jpg], api_key, shared, True)
+    except fridge_scan.ScanError as e:
+        if e.code == "стеля":
+            return JSONResponse({"error": i18n.tr(str(e), get_lang(request)), "stop": True}, status_code=429)
+        return JSONResponse({"error": i18n.tr(str(e), get_lang(request))}, status_code=502)
     now = datetime.now(timezone.utc).isoformat(timespec="minutes")
     inv = [] if body.get("replace") else (pr.get("fridge_inv") or [])
     inv, added = fridge_scan.merge(inv, found, False, now)

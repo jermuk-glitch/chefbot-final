@@ -22,6 +22,7 @@
     <label class="check small"><input type="checkbox" name="replace" value="1" {{ 'checked' if inv }}> Замінити записане (холодильник змінився)</label>
     <p class="muted small">До 3 фото: полиці, дверцята, морозилка. Розпізнає Gemini; фото не зберігаємо — вони зменшуються на телефоні, геомітка прибирається, після розпізнавання фото зникають.</p>
     <p class="muted small sf-live-hint" id="sfLiveHint" hidden>Живе сканування: ведіть камерою полицями — продукти розпізнаються й одразу записуються в список.</p>
+    <p class="alert sf-nocam" id="sfNoCam" hidden></p>
     <p class="sf-wait" id="sfWait" hidden>Розглядаю полиці… це займає 5–15 секунд.</p>
   </form>
   {% else %}
@@ -126,8 +127,13 @@
   {% endif %}
 {% endif %}
 <script>
+/* Сканування ніколи не мовчить: людина бачить причину й вихід, а в журнал іде лише назва причини. */
+var SF={inapp:/FBAN|FBAV|Instagram|Telegram|Viber|; wv\)|\bLine\//i.test(navigator.userAgent),
+  note:function(r){fetch('/api/oops',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':{{ csrf|tojson }}},body:JSON.stringify({kind:'cam',page:'/fridge',src:r})}).catch(function(){})},
+  say:function(m){var n=document.getElementById('sfNoCam');if(n){n.textContent=m;n.hidden=!m}},
+  open:function(){return T('Сайт відкрито всередині іншої програми, і вона не дає доступу до камери. Відкрийте chefbot-web.onrender.com у Chrome або Safari.')}};
 (function(){var btn=document.getElementById('sfLiveBtn'),box=document.getElementById('sfLive');if(!btn||!box)return;
-  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia))return;
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){SF.say(SF.inapp?SF.open():T('Цей браузер не підтримує живу камеру. Скористайтеся кнопками «Сфотографувати» або «Обрати фото».'));SF.note('unsupported');return}
   btn.hidden=false;document.getElementById('sfLiveHint').hidden=false;
   var csrf=document.querySelector('#sfScan [name=csrf]').value,v=document.getElementById('sflVideo'),cv=document.getElementById('sflBoxes'),
       st=document.getElementById('sflStatus'),dot=document.getElementById('sflDot'),chips=document.getElementById('sflChips'),
@@ -167,18 +173,26 @@
     c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
     var body={image:c.toDataURL('image/jpeg',.7)};if(first&&document.querySelector('#sfScan [name=replace]').checked)body.replace=true;
     fetch('/fridge/live',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)})
-      .then(function(r){return r.json()}).then(function(d){busy=false;
+      .then(function(r){if(r.redirected&&/\/login/.test(r.url)){busy=false;stop();SF.note('expired');status(T('Сеанс закінчився. Закрийте камеру й увійдіть знову.'),'err');return null}
+        if(!/json/.test(r.headers.get('content-type')||''))throw new Error('html');return r.json()}).then(function(d){if(!d)return;busy=false;if(!d.error&&d.detail)d.error=T('Сторінка застаріла. Закрийте камеру й оновіть її.');
         if(d.error){status(d.error,'err');if(d.stop)stop(false);return}
         first=false;last=d.items||[];draw(last);cv.style.transition='none';cv.style.opacity='1';
         clearTimeout(window._sflFade);window._sflFade=setTimeout(function(){cv.style.transition='opacity .8s';cv.style.opacity='0'},1800);render(d);
         status(d.added&&d.added.length?T('Нове: {0}',d.added.join(', ')):T('Наведіть на іншу полицю'),'ok');})
       .catch(function(){busy=false;status(T('Немає зв\'язку. Пробую ще…'),'err')});}
+  function camera(){var g=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    return g({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false})
+      .catch(function(e){if(e&&(e.name==='OverconstrainedError'||e.name==='NotFoundError'||e.name==='AbortError'))return g({video:true,audio:false});throw e})}
   function stop(){clearInterval(timer);timer=null;if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}}
   btn.addEventListener('click',function(){box.hidden=false;document.body.classList.add('sfl-open');first=true;known={};status(T('Вмикаю камеру…'));
-    navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false})
+    setTimeout(function(){if(!stream&&!box.hidden&&st.textContent===T('Вмикаю камеру…'))status(SF.inapp?SF.open():T('Браузер питає дозвіл на камеру. Натисніть «Дозволити».'))},5000);
+    camera()
       .then(function(s){stream=s;v.srcObject=s;return v.play()}).then(function(){status(T('Наведіть камеру на полицю'),'on');
-        setTimeout(tick,600);timer=setInterval(tick,2500)})
-      .catch(function(){status(T('Немає доступу до камери. Дозвольте камеру в браузері або скористайтеся «Сфотографувати».'),'err')});});
+        setTimeout(tick,600);timer=setInterval(tick,2500);
+        setTimeout(function(){if(stream&&!v.videoWidth){SF.note('noframes');status(T('Камера не дає зображення. Закрийте це вікно й скористайтеся «Сфотографувати».'),'err')}},8000)})
+      .catch(function(e){var n=e&&e.name,why=n==='NotFoundError'||n==='OverconstrainedError'?'nocam':n==='NotReadableError'||n==='AbortError'?'busy':'denied';SF.note(why);
+        status(SF.inapp?SF.open():why==='nocam'?T('Камери не знайдено. Закрийте це вікно й скористайтеся «Обрати фото».'):why==='busy'?T('Камеру зайняла інша програма. Закрийте її та спробуйте ще раз.'):
+          T('Немає доступу до камери. Дозвольте камеру в браузері або скористайтеся «Сфотографувати».'),'err')});});
   document.getElementById('sflPause').addEventListener('click',function(){paused=!paused;this.textContent=paused?T('Продовжити'):T('Пауза');
     status(paused?T('Пауза'):T('Наведіть камеру на полицю'),paused?'':'on');if(paused)v.pause();else v.play();});
   function close(finish){stop();box.hidden=true;document.body.classList.remove('sfl-open');
@@ -196,13 +210,15 @@
       URL.revokeObjectURL(u);c.toBlob(function(b){res(b||file)},'image/jpeg',.82)};
     im.onerror=function(){URL.revokeObjectURL(u);res(file)};im.src=u;});}
   f.querySelectorAll('input[type=file]').forEach(function(inp){inp.addEventListener('change',function(){
-    var files=[].slice.call(inp.files||[],0,3);if(!files.length)return;w.hidden=false;
+    var files=[].slice.call(inp.files||[],0,3);if(!files.length)return;SF.say('');w.hidden=false;
     f.querySelectorAll('.btn').forEach(function(b){b.classList.add('busy')});
     Promise.all(files.map(shrink)).then(function(blobs){var fd=new FormData();
       fd.append('csrf',f.querySelector('[name=csrf]').value);if(f.querySelector('[name=replace]').checked)fd.append('replace','1');
       blobs.forEach(function(b,i){fd.append('photos',b,'fridge'+i+'.jpg')});
       return fetch('/fridge/scan',{method:'POST',body:fd,credentials:'same-origin',redirect:'manual'});
-    }).then(function(){location.assign('/fridge?scanned='+Date.now()+'#smart')}).catch(function(){f.submit()});
+    }).then(function(r){if(r.status>=400){SF.note('rejected');throw new Error('rejected')}location.assign('/fridge?scanned='+Date.now()+'#smart')})
+      .catch(function(e){w.hidden=true;inp.value='';f.querySelectorAll('.btn').forEach(function(b){b.classList.remove('busy')});
+        SF.say(e&&e.message==='rejected'?T('Фото не надіслалося: сторінка застаріла. Оновіть її й спробуйте ще раз.'):T('Фото не надіслалося: немає зв’язку. Спробуйте ще раз.'))});
   })});
 })();
 (function(){var f=document.getElementById('fridgeForm'), c=document.getElementById('frCount');

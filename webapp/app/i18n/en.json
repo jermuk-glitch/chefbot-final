@@ -2970,5 +2970,15 @@
 "ChefBot відповів на ваше звернення.": "ChefBot has answered your request.",
 "Не пишіть тут пароль чи ключ. Спершу відповідає сам ChefBot за допомогою Google Gemini. Звернення зберігається зашифрованим.": "Do not write your password or key here. ChefBot answers first, with the help of Google Gemini. Your request is stored encrypted.",
 "Автоматична відповідь": "Automatic answer",
-"Не допомогло": "That did not help"
+"Не допомогло": "That did not help",
+"Сайт відкрито всередині іншої програми, і вона не дає доступу до камери. Відкрийте chefbot-web.onrender.com у Chrome або Safari.": "The site is open inside another app that does not allow the camera. Open chefbot-web.onrender.com in Chrome or Safari.",
+"Цей браузер не підтримує живу камеру. Скористайтеся кнопками «Сфотографувати» або «Обрати фото».": "This browser does not support the live camera. Use the “take a photo” or “choose a photo” button.",
+"Сеанс закінчився. Закрийте камеру й увійдіть знову.": "Your session has ended. Close the camera and sign in again.",
+"Сторінка застаріла. Закрийте камеру й оновіть її.": "The page is out of date. Close the camera and refresh it.",
+"Камера не дає зображення. Закрийте це вікно й скористайтеся «Сфотографувати».": "The camera shows no picture. Close this window and take a photo instead.",
+"Камери не знайдено. Закрийте це вікно й скористайтеся «Обрати фото».": "No camera found. Close this window and choose a photo instead.",
+"Камеру зайняла інша програма. Закрийте її та спробуйте ще раз.": "Another app is using the camera. Close it and try again.",
+"Фото не надіслалося: сторінка застаріла. Оновіть її й спробуйте ще раз.": "The photo was not sent because the page is out of date. Refresh it and try again.",
+"Фото не надіслалося: немає зв’язку. Спробуйте ще раз.": "The photo was not sent because there is no connection. Try again.",
+"Браузер питає дозвіл на камеру. Натисніть «Дозволити».": "The browser is asking for camera access. Tap “Allow”."
 }

@@ -281,14 +281,24 @@ class Oops(BaseModel):
     line: int = 0
 
 
+CAM = {"denied": "доступ заборонено", "nocam": "камери немає", "busy": "камеру зайняла інша програма", "noframes": "камера не дає зображення",
+       "unsupported": "браузер не підтримує камеру", "rejected": "сервер відхилив знімок", "expired": "сеанс закінчився"}
+IN_APP = re.compile(r"FBAN|FBAV|Instagram|Telegram|Viber|; wv\)|\bLine/", re.I)
+
+
 @router.post("/api/oops", include_in_schema=False)
 def oops(request: Request, body: Oops, user: User = Depends(require_user)):
     """Збій у браузері: лише сторінка, наш файл і рядок. Текст помилки не приймаємо — у ньому може бути введене людиною."""
     check_csrf(request, request.headers.get("x-csrf-token"))
-    if body.kind not in ("js", "net") or not ops.take(f"oops:{user.id}:{ops.today()}", 40):
+    if body.kind not in ("js", "net", "cam") or not ops.take(f"oops:{user.id}:{ops.today()}", 40):
         return {"ok": False}
     if body.kind == "net":
         ops.stat("net_fail")
+        return {"ok": True}
+    if body.kind == "cam":
+        ops.stat("cam_fail")
+        inapp = " · вбудований браузер" if IN_APP.search(request.headers.get("user-agent") or "") else ""
+        ops.record_error(None, f"холодильник · {CAM.get(body.src, 'інше')}{inapp}", BUILD, kind="CameraIssue")
         return {"ok": True}
     page = re.sub(r"/[ru]\d+", "/{key}", body.page.split("?")[0])
     page = page if re.fullmatch(r"/[a-z\-/{}]{0,60}", page) else "/?"

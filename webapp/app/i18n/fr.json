@@ -2970,5 +2970,15 @@
 "ChefBot відповів на ваше звернення.": "ChefBot a répondu à votre demande.",
 "Не пишіть тут пароль чи ключ. Спершу відповідає сам ChefBot за допомогою Google Gemini. Звернення зберігається зашифрованим.": "N'écrivez ici ni mot de passe ni clé. ChefBot répond d'abord, avec l'aide de Google Gemini. La demande est conservée chiffrée.",
 "Автоматична відповідь": "Réponse automatique",
-"Не допомогло": "Cela n'a pas aidé"
+"Не допомогло": "Cela n'a pas aidé",
+"Сайт відкрито всередині іншої програми, і вона не дає доступу до камери. Відкрийте chefbot-web.onrender.com у Chrome або Safari.": "Le site est ouvert dans une autre application qui bloque la caméra. Ouvrez chefbot-web.onrender.com dans Chrome ou Safari.",
+"Цей браузер не підтримує живу камеру. Скористайтеся кнопками «Сфотографувати» або «Обрати фото».": "Ce navigateur ne prend pas en charge la caméra en direct. Utilisez les boutons pour prendre ou choisir une photo.",
+"Сеанс закінчився. Закрийте камеру й увійдіть знову.": "La session est terminée. Fermez la caméra et reconnectez-vous.",
+"Сторінка застаріла. Закрийте камеру й оновіть її.": "La page n'est plus à jour. Fermez la caméra et actualisez.",
+"Камера не дає зображення. Закрийте це вікно й скористайтеся «Сфотографувати».": "La caméra ne donne pas d'image. Fermez cette fenêtre et prenez une photo.",
+"Камери не знайдено. Закрийте це вікно й скористайтеся «Обрати фото».": "Aucune caméra trouvée. Fermez cette fenêtre et choisissez une photo.",
+"Камеру зайняла інша програма. Закрийте її та спробуйте ще раз.": "Une autre application utilise la caméra. Fermez-la et réessayez.",
+"Фото не надіслалося: сторінка застаріла. Оновіть її й спробуйте ще раз.": "La photo n'a pas été envoyée : la page n'est plus à jour. Actualisez et réessayez.",
+"Фото не надіслалося: немає зв’язку. Спробуйте ще раз.": "La photo n'a pas été envoyée : pas de connexion. Réessayez.",
+"Браузер питає дозвіл на камеру. Натисніть «Дозволити».": "Le navigateur demande l'accès à la caméra. Appuyez sur « Autoriser »."
 }

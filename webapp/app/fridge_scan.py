@@ -65,7 +65,11 @@ SCHEMA = {
 
 
 class ScanError(Exception):
-    """Помилка, яку можна чесно показати людині (текст українською)."""
+    """Помилка, яку можна чесно показати людині (текст українською). code — причина для журналу, без даних людини."""
+
+    def __init__(self, text: str, code: str = "фото"):
+        super().__init__(text)
+        self.code = code
 
 
 def prepare(raw: bytes, side: int = MAX_SIDE) -> bytes:
@@ -75,6 +79,11 @@ def prepare(raw: bytes, side: int = MAX_SIDE) -> bytes:
         raise ScanError("Фото порожнє.")
     if len(raw) > MAX_BYTES:
         raise ScanError("Фото завелике (понад 8 МБ). Зробіть знімок ще раз або оберіть менший.")
+    try:
+        import pillow_heif
+        pillow_heif.register_heif_opener()      # знімки HEIC з iPhone і Samsung
+    except ImportError:
+        pass
     try:
         im = Image.open(io.BytesIO(raw))
         im = ImageOps.exif_transpose(im).convert("RGB")
@@ -99,19 +108,21 @@ def recognize(photos: list[bytes], api_key: str, models: list[str], boxes: bool 
     payload = {"contents": [{"role": "user", "parts": parts}],
                "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json",
                                     "responseSchema": LIVE_SCHEMA if boxes else SCHEMA}}
-    last = "Модель зараз недоступна. Спробуйте за хвилину."
+    last, code = "Модель зараз недоступна. Спробуйте за хвилину.", "модель"
     for model in models:
         try:
             r = _call(model, api_key, payload)
         except httpx.HTTPError:
-            last = "Немає зв'язку з Gemini. Спробуйте ще раз."
+            last, code = "Немає зв'язку з Gemini. Спробуйте ще раз.", "зв'язок"
             continue
         if r.status_code in (401, 403):
-            raise ScanError("Ключ Gemini не підходить. Перевірте його в Налаштуваннях.")
+            raise ScanError("Ключ Gemini не підходить. Перевірте його в Налаштуваннях.", str(r.status_code))
         if r.status_code == 429:
             last = "Ліміт запитів Gemini на сьогодні вичерпано. Спробуйте пізніше або додайте власний ключ."
+            code = "429"
             continue
         if r.status_code != 200:                     # модель не існує / перевантажена — наступна
+            code = str(r.status_code)
             continue
         try:
             text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
@@ -130,7 +141,7 @@ def recognize(photos: list[bytes], api_key: str, models: list[str], boxes: bool 
                     row["box"] = [y0, x0, y1, x1]
             out.append(row)
         return out[:MAX_ITEMS]
-    raise ScanError(last)
+    raise ScanError(last, code)
 
 
 def vocabulary() -> list[str]:

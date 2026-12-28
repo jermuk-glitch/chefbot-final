@@ -342,3 +342,49 @@ def test_support_survives_broken_ai(shared, monkeypatch):
     b.register(uname())
     assert "Звернення отримано" in b.c.post("/support", data={"text": "щось дивне з фото", "csrf": b.csrf("/support")}).text
     assert last_ticket().status == "open"
+
+
+# ── Сканер холодильника: жодна відмова не лишається непомітною ───────────────
+def _jpeg(fmt="JPEG"):
+    import io
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new("RGB", (64, 64), "white").save(out, fmt)
+    return out.getvalue()
+
+
+def test_scan_uses_shared_key_when_own_fails_and_logs_reason(shared, monkeypatch):
+    from app import fridge_scan
+    keys = []
+
+    def fake(photos, key, models, boxes=False):
+        keys.append(key)
+        if key != shared.SHARED_KEY:
+            raise fridge_scan.ScanError("Ключ не підходить", "403")
+        return [{"name": "молоко", "amount": ""}]
+    monkeypatch.setattr(fridge_scan, "recognize", fake)
+    monkeypatch.setattr(shared, "SHARED_KEY", "SHARED")
+    b = Browser()
+    b.register(uname())
+    b.set_key()
+    r = b.c.post("/fridge/scan", files={"photos": ("f.jpg", _jpeg(), "image/jpeg")}, data={"csrf": b.csrf("/settings")})
+    assert "Розпізнано продуктів: 1" in r.text and len(keys) == 2 and keys[-1] == "SHARED"
+    assert any(e["kind"] == "ScanError" and "фото · 403" in e["place"] for e in ops.errors())
+
+
+def test_heic_photo_is_readable():
+    pytest.importorskip("pillow_heif").register_heif_opener()
+    from app import fridge_scan
+    assert fridge_scan.prepare(_jpeg("HEIF"))[:2] == b"\xff\xd8"
+
+
+def test_camera_refusal_is_counted_without_details():
+    b = Browser()
+    b.register(uname())
+    h = {"X-CSRF-Token": b.csrf("/settings"), "User-Agent": "Mozilla/5.0 (Linux; Android 14; wv) Telegram-Android"}
+    before = ops.stats(ops.today())["cam_fail"]
+    b.c.post("/api/oops", headers=h, json={"kind": "cam", "page": "/fridge", "src": "denied"})
+    b.c.post("/api/oops", headers=h, json={"kind": "cam", "page": "/fridge", "src": "<b>Марійка"})
+    places = [e["place"] for e in ops.errors() if e["kind"] == "CameraIssue"]
+    assert ops.stats(ops.today())["cam_fail"] == before + 2
+    assert "холодильник · доступ заборонено · вбудований браузер" in places and not any("Марійка" in p for p in places)

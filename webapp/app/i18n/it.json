@@ -2970,5 +2970,15 @@
 "ChefBot відповів на ваше звернення.": "ChefBot ha risposto alla tua richiesta.",
 "Не пишіть тут пароль чи ключ. Спершу відповідає сам ChefBot за допомогою Google Gemini. Звернення зберігається зашифрованим.": "Non scrivere qui password o chiavi. Risponde prima ChefBot, con l'aiuto di Google Gemini. La richiesta è conservata cifrata.",
 "Автоматична відповідь": "Risposta automatica",
-"Не допомогло": "Non ha aiutato"
+"Не допомогло": "Non ha aiutato",
+"Сайт відкрито всередині іншої програми, і вона не дає доступу до камери. Відкрийте chefbot-web.onrender.com у Chrome або Safari.": "Il sito è aperto dentro un'altra app che non consente la fotocamera. Apri chefbot-web.onrender.com in Chrome o Safari.",
+"Цей браузер не підтримує живу камеру. Скористайтеся кнопками «Сфотографувати» або «Обрати фото».": "Questo browser non supporta la fotocamera dal vivo. Usa i pulsanti per scattare o scegliere una foto.",
+"Сеанс закінчився. Закрийте камеру й увійдіть знову.": "La sessione è terminata. Chiudi la fotocamera e accedi di nuovo.",
+"Сторінка застаріла. Закрийте камеру й оновіть її.": "La pagina non è aggiornata. Chiudi la fotocamera e ricarica.",
+"Камера не дає зображення. Закрийте це вікно й скористайтеся «Сфотографувати».": "La fotocamera non dà immagini. Chiudi questa finestra e scatta una foto.",
+"Камери не знайдено. Закрийте це вікно й скористайтеся «Обрати фото».": "Nessuna fotocamera trovata. Chiudi questa finestra e scegli una foto.",
+"Камеру зайняла інша програма. Закрийте її та спробуйте ще раз.": "Un'altra app sta usando la fotocamera. Chiudila e riprova.",
+"Фото не надіслалося: сторінка застаріла. Оновіть її й спробуйте ще раз.": "La foto non è stata inviata: la pagina non è aggiornata. Ricarica e riprova.",
+"Фото не надіслалося: немає зв’язку. Спробуйте ще раз.": "La foto non è stata inviata: manca la connessione. Riprova.",
+"Браузер питає дозвіл на камеру. Натисніть «Дозволити».": "Il browser chiede l'accesso alla fotocamera. Tocca «Consenti»."
 }

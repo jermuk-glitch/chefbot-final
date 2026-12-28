@@ -2970,5 +2970,15 @@
 "ChefBot відповів на ваше звернення.": "ChefBot hat Ihre Anfrage beantwortet.",
 "Не пишіть тут пароль чи ключ. Спершу відповідає сам ChefBot за допомогою Google Gemini. Звернення зберігається зашифрованим.": "Schreiben Sie hier weder Passwort noch Schlüssel. Zuerst antwortet ChefBot mit Hilfe von Google Gemini. Die Anfrage wird verschlüsselt gespeichert.",
 "Автоматична відповідь": "Automatische Antwort",
-"Не допомогло": "Hat nicht geholfen"
+"Не допомогло": "Hat nicht geholfen",
+"Сайт відкрито всередині іншої програми, і вона не дає доступу до камери. Відкрийте chefbot-web.onrender.com у Chrome або Safari.": "Die Seite ist in einer anderen App geöffnet, die keine Kamera erlaubt. Öffnen Sie chefbot-web.onrender.com in Chrome oder Safari.",
+"Цей браузер не підтримує живу камеру. Скористайтеся кнопками «Сфотографувати» або «Обрати фото».": "Dieser Browser unterstützt die Live-Kamera nicht. Nutzen Sie die Knöpfe zum Fotografieren oder Auswählen.",
+"Сеанс закінчився. Закрийте камеру й увійдіть знову.": "Die Sitzung ist abgelaufen. Schließen Sie die Kamera und melden Sie sich erneut an.",
+"Сторінка застаріла. Закрийте камеру й оновіть її.": "Die Seite ist veraltet. Schließen Sie die Kamera und laden Sie sie neu.",
+"Камера не дає зображення. Закрийте це вікно й скористайтеся «Сфотографувати».": "Die Kamera liefert kein Bild. Schließen Sie dieses Fenster und machen Sie ein Foto.",
+"Камери не знайдено. Закрийте це вікно й скористайтеся «Обрати фото».": "Keine Kamera gefunden. Schließen Sie dieses Fenster und wählen Sie ein Foto.",
+"Камеру зайняла інша програма. Закрийте її та спробуйте ще раз.": "Eine andere App nutzt die Kamera. Schließen Sie sie und versuchen Sie es erneut.",
+"Фото не надіслалося: сторінка застаріла. Оновіть її й спробуйте ще раз.": "Das Foto wurde nicht gesendet, die Seite ist veraltet. Laden Sie sie neu und versuchen Sie es erneut.",
+"Фото не надіслалося: немає зв’язку. Спробуйте ще раз.": "Das Foto wurde nicht gesendet, es gibt keine Verbindung. Versuchen Sie es erneut.",
+"Браузер питає дозвіл на камеру. Натисніть «Дозволити».": "Der Browser fragt nach der Kamera. Tippen Sie auf „Zulassen“."
 }
