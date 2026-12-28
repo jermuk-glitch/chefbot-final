@@ -272,3 +272,23 @@ def test_friendly_pages_instead_of_raw_json():
     assert Browser().c.get("/menu", headers=html, follow_redirects=False).status_code == 303
     page = b.c.get("/chat").text
     assert 'id="trouble"' in page and "/api/beat" in page
+
+
+def test_action_done_before_failure_is_not_repeated_with_other_key(shared, monkeypatch):
+    m, calls = shared, []
+
+    def answer(uid, key, *a, **k):
+        calls.append(key)
+        return m.cb_agent.Reply("Продукти вже додано", ["помилка API"], fixed=True, debug={"done": ["Сирники"]})
+    monkeypatch.setattr(m.cb_agent, "answer", answer)
+    b = Browser()
+    b.register(uname())
+    b.set_key()
+    r = b.chat("Додай сирники в покупки").json()
+    assert len(calls) == 1 and "вже додано" in r["reply"] and not r["retryable"]
+
+
+def test_sesame_and_kefir_guard_works_without_ai():
+    fam = [{"name": "Оля", "allergies": ["молоко"], "vegetarian": False}]
+    kefir = next(r for r in kitchen.RECIPES if any("кефір" in a[0].lower() for a in r["amounts"]))
+    assert "Не підходить: Оля" in assist.answer("рецепт " + kefir["name"], kitchen.RECIPES, fam, {})

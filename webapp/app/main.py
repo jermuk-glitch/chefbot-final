@@ -571,6 +571,8 @@ def answer_somehow(user: User, text: str, lang: str) -> tuple[cb_agent.Reply, bo
         codes = sorted(set(re.findall(r"\b[45]\d\d\b", " ".join(str(a.get("error") or "") for a in reply.debug.get("attempts") or []))))
         ops.stat("ai_fail")
         ops.record_error(None, f"чат · {'спільний' if shared else 'власний'} ключ · {', '.join(codes) or 'без коду'}", BUILD, kind="AIUnavailable")
+        if reply.debug.get("done"):                  # дію вже записано: інший ключ чи повтор зробили б її вдруге
+            return reply, shared
         failed, why = failed or (reply, shared), ""
     else:
         why = ""

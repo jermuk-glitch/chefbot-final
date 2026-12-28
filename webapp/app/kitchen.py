@@ -7,6 +7,8 @@ import json
 import re
 from pathlib import Path
 
+from . import allergens
+
 DATA = json.loads((Path(__file__).parent / "data" / "chefbot.json").read_text(encoding="utf-8"))
 RECIPES: list[dict] = DATA["recipes"]
 SAUCES: list[dict] = DATA["sauces"]
@@ -42,35 +44,29 @@ def minutes(t) -> int:
 
 
 # ── Алергени і родина ────────────────────────────────────────────────────────
+# Горіхи й глютен людина ще й позначає сама; решту код знаходить за складом (корені слів — в allergens.py).
 ALLERGENS = {
-    "горіхи": {"kw": ["горіх", "фундук", "мигдал", "кешью", "арахіс", "фісташ", "пекан"], "flag": lambda r: bool(r.get("nuts"))},
-    "глютен": {"kw": [], "flag": lambda r: not r.get("gluten_free")},
-    "молоко": {"kw": ["молок", "вершк", "сир", "сметан", "йогурт", "пармезан", "горгонзол", "крем", "пудинг", "фет", "моцарел", "бринз", "камамбер", "брі", "маскарпоне"]},
-    "яйця": {"kw": ["яйц", "яйце", "жовток", "білок"]},
-    "риба": {"kw": ["лосос", "форел", "риба", "рибн", "ікр", "тунец", "оселед", "тріск", "мінтай", "хек", "скумбр", "судак", "дорадо", "сибас"]},
-    "морепродукти": {"kw": ["кревет", "кальмар", "мідії", "краб"]},
-    "мед": {"kw": ["мед"]},
+    "горіхи": lambda r: bool(r.get("nuts")),
+    "глютен": lambda r: not r.get("gluten_free"),
+    "молоко": None, "яйця": None, "риба": None, "морепродукти": None, "мед": None, "кунжут": None,
 }
 ALLERGEN_NAMES = list(ALLERGENS)
 
 
-def _words(r) -> list[str]:
-    raw = list(r.get("ingredients") or []) + [a[0] for a in (r.get("amounts") or [])]
-    return [w for x in raw for w in re.split(r"[\s,·()«»\"'.:;/-]+", _norm(x)) if w]
+def _composition(r) -> str:
+    """Усі назви інгредієнтів одним рядком; « | » не дає словам сусідніх інгредієнтів злитися в одну назву."""
+    return " | ".join(_norm(x) for x in list(r.get("ingredients") or []) + [a[0] for a in (r.get("amounts") or [])])
 
 
 def recipe_allergens(r) -> list[str]:
-    w = _words(r)
-    out = []
-    for name, rule in ALLERGENS.items():
-        flag = rule.get("flag")
-        if (flag and flag(r)) or any(x.startswith(k) for k in rule["kw"] for x in w):
-            out.append(name)
-    return out
+    text = _composition(r)
+    return [name for name, flag in ALLERGENS.items() if (flag and flag(r)) or allergens.found_in(name, text)]
 
 
 GLUTEN_RE = re.compile(r"борошн|макарон|паст[аиу]|спагет|фетучин|хліб|батон|лаваш|локшин|пшен|жит|ячм|булгур|кус-кус|"
-                       r"кускус|манн?\w* круп|манк|сухар|панір|тісто|соєв\w* соус|flour|pasta|bread|noodle|wheat", re.I)
+                       r"кускус|манн?\w* круп|манк|сухар|панір|тісто|соєв\w* соус|"
+                       r"flour|pasta|spaghetti|macaroni|bread|noodle|wheat|barley|\brye\b|couscous|bulgur|semolina|soy sauce|"
+                       r"farine|pâtes|\bpain\b|farina|\bpane\b|mehl|nudel|\bbrot", re.I)
 
 
 def guess_flags(r: dict) -> dict:
@@ -83,8 +79,12 @@ def guess_flags(r: dict) -> dict:
 
 
 # ── Дієти (стилі харчування, не лікувальні) ──────────────────────────────────
-MEAT_RE = re.compile(r"курк|кур'|курят|куряч|свин|ялов|фарш|м'яс|м’яс|бекон|ковбас|сердечк|теля|індич|качк|шинк|ростбіф|печінк|баранин|сосиск|ребр|крильц|стегн|гуляш", re.I)
-SUGAR_RE = re.compile(r"цукор|цукров|мед\b|медов|сироп|шоколад|згущ|ваніл\w* пудинг|крем", re.I)
+MEAT_RE = re.compile(r"курк|кур'|курят|куряч|свин|ялов|фарш|м'яс|м’яс|бекон|ковбас|сердечк|теля|індич|качк|шинк|ростбіф|печінк|баранин|сосиск|ребр|крильц|стегн|гуляш|"
+                     r"chicken|beef|pork|\blamb\b|bacon|\bham\b|sausage|turkey|\bduck\b|\bveal\b|mince|\bmeat|"
+                     r"poulet|b(œ|oe)uf|\bporc\b|agneau|jambon|viande|pollo|manzo|maiale|agnello|prosciutto|carne|"
+                     r"hähnchen|huhn|rindfleisch|schwein|speck|schinken|fleisch", re.I)
+SUGAR_RE = re.compile(r"цукор|цукров|мед\b|медов|сироп|шоколад|згущ|ваніл\w* пудинг|крем|"
+                      r"sugar|syrup|\bhoney\b|chocolate|sucre|sirop|\bmiel\b|chocolat|zucchero|sciroppo|miele|cioccolat|zucker|sirup|honig|schokolade", re.I)
 
 
 def _text_of(r) -> str:
