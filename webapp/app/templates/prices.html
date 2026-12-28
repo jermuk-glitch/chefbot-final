@@ -132,12 +132,28 @@
     box.hidden=false; q.setAttribute('aria-expanded','true');
     if(active>=0) q.setAttribute('aria-activedescendant','pr-o'+active); else q.removeAttribute('aria-activedescendant');
   }
+  var KIND={city:T('місто'),town:T('місто'),village:T('село'),hamlet:T('селище'),suburb:T('район'),municipality:T('громада'),borough:T('район'),locality:T('місцевість'),quarter:T('район')};
+  var PREFIX=/^(смт|пгт|сщ|с-ще|селище(\s+міського\s+типу)?|село|с|м|місто|хутір|х|г|пос|п)\.?\s+/i;
+  /* Сервер не дістався до карт — шукаємо прямо з браузера людини (той самий відкритий геокодер Photon, лише текст запиту) */
+  function direct(v){
+    return fetch('https://photon.komoot.io/api/?limit=20&osm_tag=place&q='+encodeURIComponent(v.replace(PREFIX,'')))
+      .then(function(r){return r.json();}).then(function(d){var out=[],seen={};
+        (d.features||[]).forEach(function(f){var p=f.properties||{},c=(f.geometry||{}).coordinates||[];
+          if(p.osm_key!=='place'||!KIND[p.osm_value]||c.length!==2||!p.name)return;
+          var parts=[p.name];['county','state','country'].forEach(function(k){if(p[k]&&parts.indexOf(p[k])<0)parts.push(p[k])});
+          var label=parts.join(', '),key=label+c[1].toFixed(2)+c[0].toFixed(2);if(seen[key])return;seen[key]=1;
+          out.push({name:p.name,label:label,kind:KIND[p.osm_value],lat:+c[1].toFixed(4),lng:+c[0].toFixed(4)});});
+        return out.slice(0,8);});
+  }
   function search(){
     var v=q.value.trim(); if(v.length<2){ close(); return; }
     var my=++seq;
     fetch('/api/places?q='+encodeURIComponent(v),{headers:{'Accept':'application/json'}}).then(function(r){return r.json();}).then(function(d){
-      if(my!==seq) return; items=d.places||[]; active=items.length?0:-1; paint();
-    }).catch(function(){ if(my===seq){ items=[]; paint(); } });
+      if(my!==seq) return;
+      if(d.offline){ return direct(v).then(function(list){ if(my!==seq) return; items=list.length?list:(d.places||[]); active=items.length?0:-1; paint(); })
+        .catch(function(){ if(my!==seq) return; items=d.places||[]; active=items.length?0:-1; paint(); }); }
+      items=d.places||[]; active=items.length?0:-1; paint();
+    }).catch(function(){ direct(v).then(function(list){ if(my===seq){ items=list; active=items.length?0:-1; paint(); } }).catch(function(){ if(my===seq){ items=[]; paint(); } }); });
   }
   q.addEventListener('input',function(){ typed=true; plat.value=''; plng.value=''; plabel.value=''; clearTimeout(timer); timer=setTimeout(search,280); });
   q.addEventListener('keydown',function(e){

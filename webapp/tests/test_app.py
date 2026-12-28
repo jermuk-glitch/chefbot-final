@@ -1126,3 +1126,31 @@ def test_live_fridge_scan_fixes_products_and_forms_list(browser, monkeypatch):
     assert "хліб" in shop and "вершкове масло" in shop
     html = browser.c.get("/fridge").text
     assert "Живе сканування завершено. Продуктів у холодильнику: 3." in html and "<span data-notr>сметана</span>" in html
+
+
+def test_geo_prefixes_and_nominatim_fallback(monkeypatch):
+    from app import geo
+    import httpx as hx
+    geo._cache.clear()
+    calls = []
+    NOM = [{"lat": "48.5312383", "lon": "28.7468189", "category": "place", "type": "town", "addresstype": "town",
+            "name": "Вапнярка", "address": {"town": "Вапнярка", "district": "Тульчинський район",
+                                            "state": "Вінницька область", "country": "Україна", "country_code": "ua"}},
+           {"lat": "48.53", "lon": "28.74", "category": "railway", "type": "station", "addresstype": "railway", "name": "Вапнярка"}]
+
+    class R:
+        def __init__(self, url, body, code=200): self.url, self.body, self.code = url, body, code
+        def raise_for_status(self):
+            if self.code != 200:
+                raise hx.HTTPStatusError(str(self.code), request=hx.Request("GET", self.url), response=hx.Response(self.code))
+        def json(self): return self.body
+
+    def fake_get(url, params=None, **k):
+        calls.append((url, dict(params)))
+        return R(url, {}, 403) if "photon" in url else R(url, NOM)
+    monkeypatch.setattr(geo.httpx, "get", fake_get)
+    rows = geo.search("смт Вапнярка")
+    assert calls[0][1]["q"] == "Вапнярка" and "nominatim" in calls[1][0]          # приставку прибрано, Photon → Nominatim
+    assert rows == [{"name": "Вапнярка", "label": "Вапнярка, Тульчинський район, Вінницька область, Україна",
+                     "country": "Україна", "cc": "UA", "kind": "місто", "lat": 48.5312, "lng": 28.7468}]
+    assert geo.clean("с. Буки") == "Буки" and geo.clean("м.Броди") == "м.Броди" and geo.clean("Сміла") == "Сміла"
