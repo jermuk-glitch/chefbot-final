@@ -2980,5 +2980,6 @@
 "Камеру зайняла інша програма. Закрийте її та спробуйте ще раз.": "Une autre application utilise la caméra. Fermez-la et réessayez.",
 "Фото не надіслалося: сторінка застаріла. Оновіть її й спробуйте ще раз.": "La photo n'a pas été envoyée : la page n'est plus à jour. Actualisez et réessayez.",
 "Фото не надіслалося: немає зв’язку. Спробуйте ще раз.": "La photo n'a pas été envoyée : pas de connexion. Réessayez.",
-"Браузер питає дозвіл на камеру. Натисніть «Дозволити».": "Le navigateur demande l'accès à la caméra. Appuyez sur « Autoriser »."
+"Браузер питає дозвіл на камеру. Натисніть «Дозволити».": "Le navigateur demande l'accès à la caméra. Appuyez sur « Autoriser ».",
+"Якщо відповіді немає, звернення отримує власниця в Telegram.": "Sans réponse, la propriétaire reçoit la demande dans Telegram."
 }

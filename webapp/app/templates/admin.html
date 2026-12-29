@@ -18,6 +18,14 @@
     <div class="actions"><button class="btn" name="action" value="reply">Відповісти</button><button class="btn ghost" name="action" value="close">Закрити без відповіді</button></div></form>
   {% else %}<p class="muted">Нічого робити не треба: на решту звернень ChefBot відповів сам.</p>{% endfor %}
 </section>
+<section class="card" id="telegram"><h2>Сповіщення в Telegram</h2>
+  {% if tg.on %}<p class="ok">Підключено. Складні звернення й нові збої приходять у ваш чат.</p>
+  <form method="post" action="/admin/telegram#telegram"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost" name="action" value="off">Вимкнути</button></form>
+  {% elif tg_url %}<p>Відкрийте посилання на своєму телефоні й натисніть «Start» у боті. Воно діє 15 хвилин і лише для вас.</p><p><a class="btn" href="{{ tg_url }}" rel="noopener noreferrer" target="_blank">Відкрити бота</a></p>
+  {% elif tg.token %}<p class="muted small">Ключ бота додано. Залишилося прив'язати ваш чат.</p>
+  <form method="post" action="/admin/telegram#telegram"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Підключити мій Telegram</button></form>
+  {% else %}<p class="muted">Створіть бота в @BotFather і додайте його ключ на Render як TELEGRAM_BOT_TOKEN.</p>{% endif %}
+</section>
 <section class="card" id="reset"><h2>Людина забула пароль</h2>
   {% if link %}<p class="ok">Посилання для «{{ link_for }}» діє 24 години, спрацює один раз. Надішліть його лише власнику кабінету.</p><p class="rlink" data-notr>{{ link }}</p>{% endif %}
   <form method="post" action="/admin/reset#reset" class="form"><input type="hidden" name="csrf" value="{{ csrf }}">

@@ -7,7 +7,7 @@
 <form method="post" action="/support" class="card form">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label>Що сталося або чого бракує?<textarea name="text" rows="4" maxlength="2000" required placeholder="Що ви натиснули, що очікували і що побачили"></textarea></label>
-  <p class="muted small">Не пишіть тут пароль чи ключ. Спершу відповідає сам ChefBot за допомогою Google Gemini. Звернення зберігається зашифрованим.</p>
+  <p class="muted small">Не пишіть тут пароль чи ключ. Спершу відповідає сам ChefBot за допомогою Google Gemini. Звернення зберігається зашифрованим.{% if to_telegram %} <span>Якщо відповіді немає, звернення отримує власниця в Telegram.</span>{% endif %}</p>
   <button class="btn">Надіслати</button>
 </form>
 {% if tickets %}<section class="card"><h2>Мої звернення</h2>

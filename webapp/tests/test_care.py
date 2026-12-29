@@ -215,7 +215,7 @@ def test_status_is_public_and_impersonal():
     r = Browser().c.get("/status.json")
     st = r.json()
     assert r.status_code == 200 and st["ok"] and "support_waiting" in st["problems"] and "shared_key_missing" in st["problems"]
-    assert name not in r.text and "особисте" not in r.text and "register" not in str(st["today"])
+    assert name not in r.text and "особисте" not in r.text and st["counting"] is True and st["today"]["register"] >= 1
 
 
 def test_account_delete_removes_recovery_and_tickets():

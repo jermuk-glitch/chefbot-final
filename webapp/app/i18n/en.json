@@ -2980,5 +2980,6 @@
 "Камеру зайняла інша програма. Закрийте її та спробуйте ще раз.": "Another app is using the camera. Close it and try again.",
 "Фото не надіслалося: сторінка застаріла. Оновіть її й спробуйте ще раз.": "The photo was not sent because the page is out of date. Refresh it and try again.",
 "Фото не надіслалося: немає зв’язку. Спробуйте ще раз.": "The photo was not sent because there is no connection. Try again.",
-"Браузер питає дозвіл на камеру. Натисніть «Дозволити».": "The browser is asking for camera access. Tap “Allow”."
+"Браузер питає дозвіл на камеру. Натисніть «Дозволити».": "The browser is asking for camera access. Tap “Allow”.",
+"Якщо відповіді немає, звернення отримує власниця в Telegram.": "If there is no answer, the owner receives your request in Telegram."
 }

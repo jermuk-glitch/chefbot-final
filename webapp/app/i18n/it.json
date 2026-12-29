@@ -2980,5 +2980,6 @@
 "Камеру зайняла інша програма. Закрийте її та спробуйте ще раз.": "Un'altra app sta usando la fotocamera. Chiudila e riprova.",
 "Фото не надіслалося: сторінка застаріла. Оновіть її й спробуйте ще раз.": "La foto non è stata inviata: la pagina non è aggiornata. Ricarica e riprova.",
 "Фото не надіслалося: немає зв’язку. Спробуйте ще раз.": "La foto non è stata inviata: manca la connessione. Riprova.",
-"Браузер питає дозвіл на камеру. Натисніть «Дозволити».": "Il browser chiede l'accesso alla fotocamera. Tocca «Consenti»."
+"Браузер питає дозвіл на камеру. Натисніть «Дозволити».": "Il browser chiede l'accesso alla fotocamera. Tocca «Consenti».",
+"Якщо відповіді немає, звернення отримує власниця в Telegram.": "Se non c'è risposta, la titolare riceve la richiesta su Telegram."
 }

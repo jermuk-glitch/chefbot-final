@@ -25,6 +25,8 @@ services:
         value: "400"               # стеля кадрів і фото холодильника за добу на всіх разом
       - key: CHEFBOT_ADMIN
         sync: false                # ваш логін у ChefBot: відкриває сторінку /admin (звернення, збої, посилання для пароля)
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false                # ключ бота з @BotFather: агент-менеджер надсилає власниці складні звернення
       - key: COOKIE_SECURE
         value: "true"
       - key: AGNO_TELEMETRY

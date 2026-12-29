@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from starlette.exceptions import HTTPException as HTTPError
 
-from . import faq, helper, i18n, ops
+from . import faq, helper, i18n, manager, ops
 from . import main as web
 from .db import Recovery, ResetLink, SessionLocal, SupportTicket, User, now_utc
 from .main import (BUILD, SHARED_KEY, check_csrf, get_lang, public_base, redirect, render, require_user, start_session,
@@ -158,7 +158,7 @@ def support_page(request: Request, user: User = Depends(require_user), sent: int
     with SessionLocal() as s:
         rows = s.scalars(select(SupportTicket).where(SupportTicket.user_id == user.id).order_by(SupportTicket.id.desc()).limit(20)).all()
     tickets = [{"id": t.id, "text": t.text, "reply": t.reply, "status": t.status, "at": t.created_at.strftime("%d.%m.%Y")} for t in rows]
-    return render(request, "support.html", tickets=tickets, faq=faq.public(), sent=sent,
+    return render(request, "support.html", to_telegram=manager.connected(), tickets=tickets, faq=faq.public(), sent=sent,
                   error="Сьогодні ви вже надіслали багато звернень. Ми їх прочитаємо." if sent == 2 else None)
 
 
@@ -186,6 +186,8 @@ def support_send(request: Request, text: str = Form(...), csrf: str = Form(None)
             t = s.get(SupportTicket, tid)
             t.reply, t.status, t.replied_at = res["reply"], "auto", now_utc()
         ops.stat("support_auto")
+    else:
+        manager.in_background(manager.ticket_waits, tid)
     return redirect("/support?sent=1")
 
 
@@ -197,9 +199,12 @@ def support_more(request: Request, tid: int, csrf: str = Form(None), user: User 
         t = s.get(SupportTicket, tid)
         if t is None or t.user_id != user.id:
             raise HTTPException(status_code=404)
-        if t.status == "auto":
+        again = t.status == "auto"
+        if again:
             t.status = "open"
-            ops.stat("support_more")
+    if again:
+        ops.stat("support_more")
+        manager.in_background(manager.ticket_waits, tid)
     return redirect("/support")
 
 
@@ -222,7 +227,7 @@ def _admin(request: Request, **ctx):
     tickets = [{"id": t.id, "text": t.text, "tried": t.reply, "at": t.created_at.strftime("%d.%m.%Y %H:%M"), "hint": faq.find(t.text)} for t in rows]
     return _no_store(render(request, "admin.html", days=days, table={d: ops.stats(d) for d in days}, names=ops.STATS,
                             people=ops.people(), errors=ops.errors(24 * 7), tickets=tickets, st=ops.status(BUILD, bool(SHARED_KEY)),
-                            **{"link": None, "link_for": "", "error": None, **ctx}))
+                            tg={"token": bool(manager.token()), "on": manager.connected()}, **{"tg_url": None, "link": None, "link_for": "", "error": None, **ctx}))
 
 
 @router.get("/admin", response_class=HTMLResponse)
@@ -242,6 +247,32 @@ def admin_reset(request: Request, username: str = Form(...), csrf: str = Form(No
     if not u:
         return _admin(request, error="Кабінету з таким логіном немає.")
     return _admin(request, link=f"{public_base(request)}/reset/{token}", link_for=username.strip().lower())
+
+
+@router.post("/admin/telegram", response_class=HTMLResponse)
+def admin_telegram(request: Request, action: str = Form("link"), csrf: str = Form(None), _: User = Depends(require_admin)):
+    check_csrf(request, csrf)
+    if action == "off":
+        manager.call("deleteWebhook")
+        manager.put("tg_owner", None)
+        return _admin(request)
+    if not manager.token():
+        return _admin(request, error="Спершу додайте TELEGRAM_BOT_TOKEN на Render.")
+    res = manager.start_link(public_base(request))
+    return _admin(request, error=res.get("error"), tg_url=res.get("url"))
+
+
+@router.post("/telegram/hook", include_in_schema=False)
+def telegram_hook(request: Request, update: dict):
+    """Приймає лише запити з підписом, який знають тільки наш сервер і Telegram."""
+    given = request.headers.get("x-telegram-bot-api-secret-token") or ""
+    if not manager.token() or not hmac.compare_digest(given.encode(), manager.hook_secret().encode()):
+        raise HTTPException(status_code=404)
+    try:
+        manager.handle(update)
+    except Exception as e:              # інакше Telegram надсилатиме той самий запит знову й знову
+        ops.record_error(e, "POST /telegram/hook", BUILD)
+    return {"ok": True}
 
 
 @router.post("/admin/support/{tid}")
@@ -339,8 +370,9 @@ def _plain_page(request: Request, msg: str, code: int, retry: bool = False) -> H
 async def on_crash(request: Request, exc: Exception):
     """Несподівана помилка: записати в журнал (без даних людини) і показати зрозумілу сторінку замість «Internal Server Error»."""
     route = getattr(request.scope.get("route"), "path", "невідомий маршрут")   # шаблон /recipes/{key}, а не сама адреса
-    ops.record_error(exc, f"{request.method} {route}", BUILD)
+    fp = ops.record_error(exc, f"{request.method} {route}", BUILD)
     ops.stat("http_5xx")
+    manager.in_background(manager.crashed, fp)
     msg = "Щось пішло не так. Ми вже записали цю помилку. Спробуйте ще раз за хвилину."
     if wants_json(request) or route.startswith(("/api/", "/fridge/live")):
         return JSONResponse({"error": i18n.tr(msg, get_lang(request))}, status_code=500)

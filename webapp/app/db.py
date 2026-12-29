@@ -265,6 +265,13 @@ class SupportTicket(Base):
     replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class Setting(Base):
+    """Службові налаштування застосунку (прив'язаний чат власниці, чернетки відповідей). Значення зашифровані."""
+    __tablename__ = "settings_kv"
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[str] = mapped_column(EncText)
+
+
 class LearnedPlace(Base):
     """Населений пункт, якого не було у вбудованому довіднику: сайт знайшов його на відкритій карті, коли людина
     його шукала, і додав у базу — далі він знаходиться миттєво для всіх. Це відкриті географічні дані, не особисті.

@@ -168,6 +168,7 @@ def status(build: str, shared_on: bool) -> dict:
     """Публічний стан для щоденного моніторингу: лише загальні числа, без жодної особистої інформації."""
     day, prev = today(), (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()
     try:
+        checks = bump(f"check:{day}")                    # заодно перевіряємо, що лічильники справді записуються
         now, before = stats(day), stats(prev)
         used = peek(f"shared:{day}")
         errs = errors(24)
@@ -190,12 +191,12 @@ def status(build: str, shared_on: bool) -> dict:
         problems.append("errors")
     if waiting:
         problems.append("support_waiting")
-    ops_names = ("chat_ai", "chat_code", "ai_fail", "scan_ok", "scan_fail", "scan_limit", "cam_fail", "http_5xx", "js_error", "net_fail", "shared_out", "shared_total_out", "support", "support_auto", "support_more")
+    ops_names = ("visitors", "visits", "minutes", "login", "register", "chat_ai", "chat_code", "ai_fail", "scan_ok", "scan_fail", "scan_limit", "cam_fail", "http_5xx", "js_error", "net_fail", "shared_out", "shared_total_out", "support", "support_auto", "support_more")
     prefix = f"topic:{prev}:"
     with SessionLocal() as s:
         topics = {k.rsplit(":", 1)[-1]: v for k, v in s.execute(select(Counter.key, Counter.value).where(
             (Counter.key.like(prefix + "%")) | (Counter.key.like(f"topic:{day}:%")))).all()}
-    return {"ok": True, "db": "ok", "support_topics": topics, "build": build, "day": day, "problems": problems,
+    return {"ok": True, "db": "ok", "counting": checks > 0, "support_topics": topics, "build": build, "day": day, "problems": problems,
             "shared_key": shared_on, "shared_used": used, "shared_total": SHARED_TOTAL, "support_waiting": waiting,
             "today": {k: now[k] for k in ops_names}, "yesterday": {k: before[k] for k in ops_names},
             "errors_24h": errs[:20]}
