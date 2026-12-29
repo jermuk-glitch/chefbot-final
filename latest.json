@@ -1,7 +1,7 @@
 {
- "at": "2026-12-29T07:18+00:00",
+ "at": "2026-12-29T13:28+00:00",
  "up": true,
- "seconds": 27.49,
+ "seconds": 0.09,
  "pages": {
   "/login": 200,
   "/help": 200,
@@ -11,8 +11,9 @@
  "status": {
   "ok": true,
   "db": "ok",
+  "counting": true,
   "support_topics": {},
-  "build": "efbc7f5c9f08",
+  "build": "a161fd55a6aa",
   "day": "2026-12-29",
   "problems": [],
   "shared_key": true,
@@ -20,6 +21,11 @@
   "shared_total": 500,
   "support_waiting": 0,
   "today": {
+   "visitors": 0,
+   "visits": 0,
+   "minutes": 0,
+   "login": 0,
+   "register": 0,
    "chat_ai": 0,
    "chat_code": 0,
    "ai_fail": 0,
@@ -37,6 +43,11 @@
    "support_more": 0
   },
   "yesterday": {
+   "visitors": 0,
+   "visits": 0,
+   "minutes": 0,
+   "login": 0,
+   "register": 0,
    "chat_ai": 0,
    "chat_code": 0,
    "ai_fail": 0,
