@@ -21,7 +21,7 @@ jobs:
           if git fetch origin monitoring 2>/dev/null; then git checkout -B monitoring origin/monitoring
           else git checkout --orphan monitoring; git rm -rfq . ; fi
           cat > /tmp/check.py <<'PY'
-          import json, time, urllib.error, urllib.request
+          import json, signal, time, urllib.error, urllib.request
           from datetime import datetime, timezone
           BASE = "https://chefbot-web.onrender.com"
           def get(path, timeout=90):
@@ -33,16 +33,27 @@ jobs:
                   return e.code, round(time.time() - t, 2), e.read()
               except Exception as e:
                   return 0, round(time.time() - t, 2), type(e).__name__.encode()
-          code = 0
-          for _ in range(3):
-              code, sec, body = get("/healthz")
-              if code == 200: break
-              time.sleep(20)
-          row = {"at": datetime.now(timezone.utc).isoformat(timespec="minutes"), "up": code == 200, "seconds": sec,
-                 "pages": {p: get(p)[0] for p in ("/login", "/help", "/recover", "/r/r09")}}
-          c, _, body = get("/status.json")
-          try: row["status"] = json.loads(body)
-          except ValueError: row["status"] = {"ok": False, "http": c}
+          # Якщо сайт мовчить, перевірка мусить встигнути це записати до ліміту завдання (8 хв), а не обірватися без сліду.
+          class Late(BaseException): pass
+          def late(*_): raise Late
+          signal.signal(signal.SIGALRM, late)
+          signal.alarm(400)
+          PAGES = ("/login", "/help", "/recover", "/r/r09")
+          row = {"at": datetime.now(timezone.utc).isoformat(timespec="minutes"), "up": False, "seconds": 0,
+                 "pages": dict.fromkeys(PAGES, 0), "status": {"ok": False, "http": 0, "problems": ["no_answer"]}}
+          try:
+              for _ in range(3):
+                  code, row["seconds"], body = get("/healthz")
+                  row["up"] = code == 200
+                  if row["up"]: break
+                  time.sleep(20)
+              if row["up"]:
+                  for p in PAGES: row["pages"][p] = get(p)[0]
+                  c, _, body = get("/status.json")
+                  try: row["status"] = json.loads(body)
+                  except ValueError: row["status"] = {"ok": False, "http": c, "problems": ["no_status"]}
+          except Late: pass
+          signal.alarm(0)
           json.dump(row, open("latest.json", "w"), ensure_ascii=False, indent=1)
           try: old = open("history.jsonl").read().splitlines()
           except OSError: old = []
